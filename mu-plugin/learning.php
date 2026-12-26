@@ -121,7 +121,7 @@ function st_learning_home( $content ) {
           </div>
         </div>
         <div class="ac-stat-pills">
-          <div class="ac-pill"><span class="ac-pill__n"><?php echo null === $avg_quiz ? 'None' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz</span></div>
+          <div class="ac-pill"><span class="ac-pill__n<?php echo null === $avg_quiz ? ' is-text' : ''; ?>"><?php echo null === $avg_quiz ? 'No quizzes yet' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz</span></div>
           <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $sub_count; ?> of <?php echo count( $plan ); ?></span><span class="ac-pill__l">Assignments</span></div>
           <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $total_mins; ?> min</span><span class="ac-pill__l">Time spent</span></div>
         </div>
@@ -164,7 +164,7 @@ function st_learning_home( $content ) {
         <progress aria-label="Activities finished" value="<?php echo $finished; ?>" max="<?php echo $total; ?>"></progress></div>
       <div class="ac-stat-pills ac-stat-pills--wide">
         <div class="ac-pill"><span class="ac-pill__n"><?php echo $pct; ?>%</span><span class="ac-pill__l">Activities finished</span></div>
-        <div class="ac-pill"><span class="ac-pill__n"><?php echo null === $avg_quiz ? 'No attempts' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz score</span></div>
+        <div class="ac-pill"><span class="ac-pill__n<?php echo null === $avg_quiz ? ' is-text' : ''; ?>"><?php echo null === $avg_quiz ? 'No quizzes yet' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz score</span></div>
         <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $pass_count; ?> passed</span><span class="ac-pill__l"><?php echo (int) $sub_count; ?> assignments sent</span></div>
         <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $total_mins; ?> min</span><span class="ac-pill__l">Total active time</span></div>
       </div>

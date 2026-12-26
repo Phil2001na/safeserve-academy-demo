@@ -28,6 +28,7 @@ def blueprint(base):
         {'step': 'mkdir', 'path': '/wordpress/wp-content/mu-plugins'},
         {'step': 'mkdir', 'path': '/wordpress/wp-content/uploads/safe-trade-media/staff'},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/learning.php', 'data': open_text(D + '/mu-plugin/learning.php').read()},
+        {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/lighter-pages.php', 'data': open_text(D + '/mu-plugin/lighter-pages.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/safe-trade-tools.php', 'data': mu},
     ]
     for f in media:
@@ -51,8 +52,8 @@ if mode == 'local':
     save('blueprint.local.json', blueprint('http://127.0.0.1:8099/media'))
 # Where the hosted demo fetches its videos from. Change these two before merging back to the original repository
 # (see "Before merging back" in README.md), or set them for one build with MEDIA_REPO=... MEDIA_REF=...
-MEDIA_REPO = os.environ.get('MEDIA_REPO', 'hendrickantewa-hub/safeserve-academy-demo')
-MEDIA_REF = os.environ.get('MEDIA_REF', 'brand-polish')
+MEDIA_REPO = os.environ.get('MEDIA_REPO', 'Phil2001na/safeserve-academy-demo')
+MEDIA_REF = os.environ.get('MEDIA_REF', 'claude/determined-feynman-tsrh6i')
 repo_base = 'https://raw.githubusercontent.com/%s/%s/media' % (MEDIA_REPO, MEDIA_REF)
 save('blueprint.json', blueprint(repo_base))
 print('setup.php', len(setup), 'blueprint.json', os.path.getsize(D + '/blueprint.json'), 'media files', media)

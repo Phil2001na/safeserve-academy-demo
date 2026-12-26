@@ -302,7 +302,7 @@ add_filter(
 add_action(
 	'login_enqueue_scripts',
 	function () {
-		echo '<style>html,body.login{background:#f3f8f0;overflow-x:clip;overscroll-behavior-x:none}body.login form{border-radius:16px;border:1px solid #dbe8d4;box-shadow:0 2px 12px rgba(16,48,27,.07)}body.login input[type=text],body.login input[type=password],body.login input[type=email]{font-size:16px!important;min-height:44px;border-radius:8px;border:1px solid #b6cbb2}body.login .button-primary{background:#1f5c36!important;border-color:#1f5c36!important;min-height:44px;padding:0 18px;border-radius:8px;font-size:16px;touch-action:manipulation}body.login .button-primary:hover{background:#174a2b!important}body.login #nav a,body.login #backtoblog a,body.login .wp-hide-pw{min-height:44px;display:inline-flex;align-items:center;touch-action:manipulation;color:#1f5c36}</style>';
+		echo '<style>html,body.login{background:#f3f8f0;overflow-x:clip;overscroll-behavior-x:none}body.login form{border-radius:16px;border:1px solid #dbe8d4;box-shadow:0 2px 12px rgba(16,48,27,.07)}body.login input[type=text],body.login input[type=password],body.login input[type=email]{font-size:16px!important;min-height:44px;border-radius:8px;border:1px solid #b6cbb2}body.login .button-primary{background:#1f5c36!important;border-color:#1f5c36!important;min-height:44px;padding:0 18px;border-radius:8px;font-size:16px;touch-action:manipulation}body.login .button-primary:hover{background:#174a2b!important}body.login #nav a,body.login #backtoblog a,body.login .wp-hide-pw{min-height:44px;display:inline-flex;align-items:center;touch-action:manipulation;color:#1f5c36}body.login #nav a,body.login #backtoblog a{min-width:44px}body.login .button-primary,body.login .wp-hide-pw,body.login .wp-tooltip__toggle{min-width:44px!important;min-height:44px!important}body.login .wp-tooltip__toggle{display:inline-flex;align-items:center;justify-content:center}body.login .forgetmenot label{display:inline-flex;align-items:center;min-height:44px}</style>';
 	}
 );
 
@@ -1317,10 +1317,13 @@ function st_render_staff_area() {
 	<?php
 	$all_q = array();
 	$in_prog = 0;
+	$not_started = 0;
 	$needs_att = array();
 	foreach ( $rep['rows'] as $r ) {
 		if ( $r['percent'] > 0 && $r['percent'] < 100 ) {
 			++$in_prog;
+		} elseif ( $r['percent'] <= 0 ) {
+			++$not_started;
 		}
 		$low_q = false;
 		foreach ( $rep['modules'] as $m ) {
@@ -1385,9 +1388,9 @@ function st_render_staff_area() {
 
 	<section id="st-overview"><h2>Overview</h2>
 	<div class="st-kpis">
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Enrolment (<?php echo (int) $in_prog; ?> in progress, <?php echo (int) $s['completed']; ?> completed)</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Enrolment (<?php echo (int) $in_prog; ?> in progress, <?php echo (int) $s['completed']; ?> completed, <?php echo (int) $not_started; ?> not started)</span></div>
 		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?> learners)</span></div>
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo null === $cohort_avg_q ? 'None' : (int) $cohort_avg_q . '%'; ?></span><span class="st-kpi__l">Average quiz score across all attempts</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n<?php echo null === $cohort_avg_q ? ' is-text' : ''; ?>"><?php echo null === $cohort_avg_q ? 'No quizzes yet' : (int) $cohort_avg_q . '%'; ?></span><span class="st-kpi__l">Average quiz score across all attempts</span></div>
 		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">Assignment submissions awaiting review (<?php echo (int) $s['submitted']; ?> total)</span></a>
 	</div>
 

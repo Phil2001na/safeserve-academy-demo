@@ -1450,6 +1450,28 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select{
 .st-chip{min-height:44px;padding:0 14px;border-radius:var(--st-radius-pill);border:1px solid var(--st-border);background:#fff;color:var(--st-deep);font-weight:600;font-size:.86rem;cursor:pointer;display:inline-flex;align-items:center;}
 .st-chip[aria-pressed="true"]{background:var(--st-deep);color:#fff;border-color:var(--st-deep);}
 .st-sort-select{min-height:44px;padding:0 12px;border-radius:var(--st-radius-sm);border:1px solid #b6cbb2;background:#fff;color:var(--st-ink);font-size:16px!important;}
+
+/* Phone tap targets: at least 44px high and wide. Astra switches to its phone layout at 921px. */
+@media (max-width:921px){
+.tutor-btn,.menu-toggle.main-header-menu-toggle,.tutor-dashboard-header-user-avatar{min-width:44px!important;min-height:44px!important;}
+.tutor-tabs-tab,.tutor-mark-as-complete-button,.tutor-learning-nav-header{min-height:44px!important;}
+.ac-lesson a,.tutor-quiz-item-info-title,.tutor-preview-trigger,.tutor-preview-trigger-text,.tutor-quiz-item-info a,.tutor-single-course-sidebar a.tutor-color-black{display:inline-flex!important;align-items:center;min-height:44px;}
+.tutor-preview-trigger-text{line-height:44px;display:inline-block!important;}
+.st-transcript{padding-top:0!important;padding-bottom:0!important;}
+.st-transcript>summary{min-height:44px;line-height:1.4;padding:11px 0;}
+.st-transcript[open]{padding-bottom:12px!important;}
+.st-upload input[type=file]{min-height:48px;max-width:100%;padding:4px 0;}
+.st-upload input[type=file]::file-selector-button{min-height:44px;padding:0 16px;margin-right:10px;border:1px solid var(--st-green);border-radius:var(--st-radius-sm);background:#fff;color:var(--st-green);font:inherit;font-weight:600;}
+.st-previews .st-remove{min-width:44px;min-height:44px;}
+.tutor-dashboard-nav-mobile-list a,.tutor-dashboard-nav-mobile-list button{min-width:44px;}
+.tutor-course-content-list-item-title a{display:inline-flex;align-items:center;min-height:44px;}
+}
+.st-staff .st-kpi--v2 .st-kpi__n.is-text{font-size:1.25rem!important;line-height:1.3;}
+.ac-pill__n.is-text{font-size:.84rem;}
+
+/* Phones set to dark mode: these panels stay white, so their words must stay dark. */
+html:not([data-tutor-theme=light]) .st-assign h3,html:not([data-tutor-theme=light]) .st-assign p,html:not([data-tutor-theme=light]) .st-assign strong,html:not([data-tutor-theme=light]) .st-assign em,html:not([data-tutor-theme=light]) .st-assign li,html:not([data-tutor-theme=light]) .st-worksheet h3,html:not([data-tutor-theme=light]) .st-worksheet p,html:not([data-tutor-theme=light]) .st-worksheet strong,html:not([data-tutor-theme=light]) .st-worksheet em,html:not([data-tutor-theme=light]) .st-worksheet li,html:not([data-tutor-theme=light]) .st-transcript h3,html:not([data-tutor-theme=light]) .st-transcript p,html:not([data-tutor-theme=light]) .st-transcript strong,html:not([data-tutor-theme=light]) .st-transcript em,html:not([data-tutor-theme=light]) .st-transcript li{color:var(--ast-global-color-3);}
+html:not([data-tutor-theme=light]) .tutor-learning-area-footer .tutor-btn-ghost{color:var(--st-deep);}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );

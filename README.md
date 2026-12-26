@@ -16,8 +16,10 @@ The lessons are sample content written from the World Health Organization's Five
 | `blueprint.local.json` | Same blueprint, with media served from a local server at http://127.0.0.1:8099/media |
 | `setup.php` | Generated setup script (content, users, demo data, worksheets, logos). Embedded into the blueprints. |
 | `mu-plugin/safe-trade-tools.php` | The Cantex extension, also embedded into the blueprints. |
+| `mu-plugin/learning.php` | The learning workspace (My learning), also embedded into the blueprints. |
+| `mu-plugin/lighter-pages.php` | Keeps learner pages under 500 KB, also embedded into the blueprints. See Lighter pages below. |
 | `media/` | Four lesson videos (MP4, 854x480) with WebVTT captions and posters; `media/staff/` holds five staff training videos (MP4, 1280x720) with captions and posters. |
-| `build/` | Build sources: `build_blueprint.py`, the setup parts, CSS, video scripts and renderers. |
+| `build/` | Build sources: `build_blueprint.py`, the setup parts, CSS (`site.css`, `brand.css` and others), video scripts and renderers. |
 
 ## Run it locally
 
@@ -47,8 +49,23 @@ The demo opens in administrator preview. Use **Demo guide** to try an enrolled a
 
 The workspace in `mu-plugin/learning.php` reads the signed-in learner's records. Each lesson completion, submitted quiz attempt and assignment submission counts as one activity. This activity count is separate from passing a quiz, receiving feedback or earning course completion. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
 
-To rebuild, install Pillow in your Python environment and run `python build/build_blueprint.py local`. Both blueprints embed the two PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
+To rebuild, run `python3 build/build_blueprint.py local` (no extra packages needed). Both blueprints embed the three PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
 
-## Branch preview note (brand-polish)
+## Lighter pages
 
-On this branch, blueprint.json points media URLs at /brand-polish/ so the branch Playground preview loads cleanly. Before merging brand-polish into main, switch those URLs back to /main/ so the shared client link keeps working.
+`mu-plugin/lighter-pages.php` makes the pages a learner opens smaller without changing any Tutor LMS or Astra file:
+
+* It combines the CSS and keeps only the rules a page can use, saved in `wp-content/uploads/st-light/`.
+* It leaves out scripts that learners never use (the TinyMCE editor, moment, React, drag and drop) and serves Tutor's own scripts without comments.
+* It sends only the icons learner pages show. Any other icon still loads the full font.
+
+Administrators and instructors always get the original pages, so **log in as a learner to see the lighter ones**. The demo opens as administrator. To switch it off, add `define( 'ST_LIGHT_PAGES', false );` to `wp-config.php`. After a Tutor LMS or Astra update, check a lesson, a quiz and an assignment as a learner. The saved files renew themselves when the originals change.
+
+## Before merging back
+
+`blueprint.json` downloads its videos, captions and posters from one repository and branch. On this branch that is `Phil2001na/safeserve-academy-demo` at `claude/determined-feynman-tsrh6i`, so the preview works. Change it before this work goes into another branch or repository, or the demo will lose its media once this branch is deleted:
+
+1. In `build/build_blueprint.py`, set the defaults of `MEDIA_REPO` and `MEDIA_REF` to where the work is going. For the original repository's branch these were `hendrickantewa-hub/safeserve-academy-demo` and `brand-polish`. For its shared client link use `main`.
+2. Run `python3 build/build_blueprint.py local` and commit `blueprint.json`, `blueprint.local.json` and `setup.php` together.
+3. Check that `grep -c Phil2001na blueprint.json` prints 0.
+4. Push the `media/` folder to that same branch too, because the posters changed. Then open the Playground link for that branch.
