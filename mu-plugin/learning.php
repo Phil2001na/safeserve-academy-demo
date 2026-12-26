@@ -40,6 +40,7 @@ function st_learning_home( $content ) {
     if ( ! is_front_page() || ! is_main_query() || ! in_the_loop() || get_the_ID() !== get_queried_object_id()
         || ! is_user_logged_in() || ! function_exists( 'tutor_utils' ) ) return $content;
     if ( 'account' === sanitize_key( $_GET['learning'] ?? '' ) ) return st_account_page();
+    if ( 'record' === sanitize_key( $_GET['learning'] ?? '' ) && tutor_utils()->is_enrolled( st_course_id(), get_current_user_id() ) ) return st_record_page();
     $user = wp_get_current_user();
     $course = st_course_id();
     $preview = current_user_can( 'manage_options' ) && ! tutor_utils()->is_enrolled( $course, $user->ID );
@@ -77,6 +78,7 @@ function st_learning_home( $content ) {
     $quiz_again = $next && 'failed' === $next[1]['state'];
     $avg_quiz = $quiz_vals ? (int) round( array_sum( $quiz_vals ) / count( $quiz_vals ) ) : null;
     $all_passed = $total && $finished === $total;
+    $record = $all_passed ? st_record_of( $user->ID ) : null;
     $photo = wp_get_attachment_url( (int) get_option( 'st_kitchen_photo' ) );
     ob_start();
     ?>
@@ -107,7 +109,7 @@ function st_learning_home( $content ) {
         </div>
         <div class="ac-stat-pills">
           <div class="ac-pill"><span class="ac-pill__n<?php echo null === $avg_quiz ? ' is-text' : ''; ?>"><?php echo null === $avg_quiz ? 'No quizzes yet' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz</span></div>
-          <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $pass_count; ?> of <?php echo count( $plan ); ?></span><span class="ac-pill__l">Assignments passed</span></div>
+          <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $pass_count; ?> of <?php echo count( $plan ); ?></span><span class="ac-pill__l">Tasks passed</span></div>
           <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $total_mins; ?> min</span><span class="ac-pill__l">Time spent</span></div>
         </div>
       </section>
@@ -129,10 +131,10 @@ function st_learning_home( $content ) {
 
       <div class="ac-cert-card<?php echo $all_passed ? ' is-ready' : ''; ?>">
         <div>
-          <strong><?php echo $all_passed ? 'Completion record ready' : 'Course completion status'; ?></strong>
+          <strong><?php echo $record ? 'Your completion record is ready' : ( $all_passed ? 'You passed everything' : 'Course completion status' ); ?></strong>
           <p><?php
           if ( $all_passed ) {
-              echo 'You passed all four quizzes and practical assignments. Your SAFE TRADE training record is ready for Meno verification.';
+              echo $record ? 'Meno has confirmed it. Open it to print it or share it as a picture.' : 'Meno&#8217;s team still has to confirm your completion record. You can already look at it.';
           } elseif ( $redo_next ) {
               echo 'One assignment needs a resubmission before completion. Use the button above to upload an updated file.';
           } elseif ( $wait_count > 0 ) {
@@ -143,7 +145,7 @@ function st_learning_home( $content ) {
           }
           ?></p>
         </div>
-        <a class="st-btn st-btn--light st-btn--small" href="<?php echo esc_url( add_query_arg( 'learning', 'progress', home_url('/') ) ); ?>">View progress</a>
+        <a class="st-btn st-btn--light st-btn--small" href="<?php echo esc_url( $all_passed ? st_record_url() : add_query_arg( 'learning', 'progress', home_url('/') ) ); ?>"><?php echo $all_passed ? 'Open my record' : 'View progress'; ?></a>
       </div>
       <?php endif; ?>
 
@@ -204,7 +206,7 @@ function st_learning_home( $content ) {
             if ( 'assignments' === $tab && 'assignments' !== $item['type'] ) continue;
             if ( 'resources' !== $tab ) : ?>
             <?php $redo = 'resubmit' === ( $item['assess']['key'] ?? '' ); ?>
-            <a class="ac-row<?php echo $redo ? ' is-resubmit' : ''; ?>" href="<?php echo esc_url(get_permalink($id) . ( $redo ? '#st-assign' : '' )); ?>"><span><?php echo esc_html('assignments' === $tab ? get_the_title($id) : $item['label']); ?></span><em><?php echo esc_html($item['status']); ?><?php if ( $item['assess'] ) : ?> <span class="st-badge st-badge--<?php echo esc_attr( $item['assess']['key'] ); ?>"><?php echo esc_html( $item['assess']['text'] ); ?></span><?php endif; ?><?php echo $redo ? ' Resubmit' : ''; ?> ↗</em></a>
+            <a class="ac-row<?php echo $redo ? ' is-resubmit' : ''; ?>" href="<?php echo esc_url(get_permalink($id) . ( $redo ? '#st-assign' : '' )); ?>"><span><?php echo esc_html('assignments' === $tab ? get_the_title($id) : $item['label']); ?></span><em><?php echo esc_html($item['status']); ?><?php if ( $item['assess'] ) : ?> <span class="st-badge st-badge--<?php echo esc_attr( $item['assess']['key'] ); ?>"><?php echo esc_html( $item['assess']['text'] ); ?></span><?php endif; ?><?php echo $redo ? ' Resubmit' : ''; ?> ›</em></a>
             <?php endif;
             if ( 'lessons' === $item['type'] && in_array($tab,array('overview','modules','resources'),true) ) :
               foreach ( (array) get_post_meta($id,'_tutor_attachments',true) as $file ) :
@@ -217,7 +219,7 @@ function st_learning_home( $content ) {
                 if (file_exists(st_media_path($video))) : ?>
                 <a class="ac-row" download href="<?php echo esc_url(st_media_url($video)); ?>"><span>Captioned video</span><em><?php echo esc_html(size_format(filesize(st_media_path($video)),1)); ?> ↓</em></a>
                 <?php endif; ?>
-                <a class="ac-row" href="<?php echo esc_url(get_permalink($id).'#transcript'); ?>"><span>Read transcript</span><em>Open lesson ↗</em></a>
+                <a class="ac-row" href="<?php echo esc_url(get_permalink($id).'#transcript'); ?>"><span>Read transcript</span><em>Open lesson ›</em></a>
               <?php endif; endif; endforeach; ?>
         </details>
       <?php endforeach; ?>

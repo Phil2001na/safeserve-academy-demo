@@ -66,6 +66,9 @@ add_filter(
 		if ( 'default' === $domain && 'Username or Email Address' === $text && 'wp-login.php' === ( $GLOBALS['pagenow'] ?? '' ) ) {
 			return 'lostpassword' === ( $_REQUEST['action'] ?? '' ) ? 'Username or email address' : 'Cellphone number, username or email'; // phpcs:ignore
 		}
+		if ( 'default' === $domain && 'Remember Me' === $text ) {
+			return 'Keep me logged in';
+		}
 		return $out;
 	},
 	10,

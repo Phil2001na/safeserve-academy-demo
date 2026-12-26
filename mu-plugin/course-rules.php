@@ -560,6 +560,8 @@ add_filter(
 			'Total Attempts'    => 'Tries',
 			'Passing Grade'     => 'To pass',
 			'Course Info'       => 'About this course',
+			'Exercise Files'    => 'Worksheet',
+			'Question No: %s'   => 'Question %s',
 		);
 		return $ours[ $text ] ?? $translation;
 	},

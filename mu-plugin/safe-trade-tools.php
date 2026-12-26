@@ -308,7 +308,31 @@ add_filter(
 add_action(
 	'login_enqueue_scripts',
 	function () {
+		$logo = wp_get_attachment_image_url( (int) get_theme_mod( 'custom_logo' ), 'full' );
+		if ( $logo ) {
+			echo '<style>body.login h1 a{width:190px;height:76px;background:url(' . esc_url( $logo ) . ') center/contain no-repeat}body.login #login{padding-top:28px}body.login h1{margin-bottom:12px}</style>';
+		}
 		echo '<style>html,body.login{background:#f3f8f0;overflow-x:clip;overscroll-behavior-x:none}body.login form{border-radius:16px;border:1px solid #dbe8d4;box-shadow:0 2px 12px rgba(16,48,27,.07)}body.login input[type=text],body.login input[type=password],body.login input[type=email]{font-size:16px!important;min-height:44px;border-radius:8px;border:1px solid #b6cbb2}body.login .button-primary{background:#1f5c36!important;border-color:#1f5c36!important;min-height:44px;padding:0 18px;border-radius:8px;font-size:16px;touch-action:manipulation}body.login .button-primary:hover{background:#174a2b!important}body.login #nav a,body.login #backtoblog a,body.login .wp-hide-pw{min-height:44px;display:inline-flex;align-items:center;touch-action:manipulation;color:#1f5c36}body.login #nav a,body.login #backtoblog a{min-width:44px}body.login .button-primary,body.login .wp-hide-pw,body.login .wp-tooltip__toggle{min-width:44px!important;min-height:44px!important}body.login .wp-tooltip__toggle{display:inline-flex;align-items:center;justify-content:center}body.login .forgetmenot label{display:inline-flex;align-items:center;min-height:44px}</style>';
+	}
+);
+
+add_filter( 'login_headerurl', function () { return home_url( '/' ); } );
+add_filter( 'login_headertext', function () { return 'Meno Safe and Sustainable Foods: SAFE TRADE'; } );
+
+// A page that does not exist: say so and lead back, instead of a search box that finds nothing useful.
+add_action(
+	'wp',
+	function () {
+		if ( ! is_404() ) {
+			return;
+		}
+		remove_action( 'astra_entry_content_404_page', 'astra_entry_content_404_page_template' );
+		add_action(
+			'astra_entry_content_404_page',
+			function () {
+				echo '<div class="ac-home"><h1>We can&#8217;t find that page</h1><p class="ac-lead">The link may be old or typed wrong. Your work is safe.</p><a class="st-btn" href="' . esc_url( home_url( '/' ) ) . '">' . ( is_user_logged_in() ? 'Go to My learning' : 'Go to the home page' ) . '</a></div>';
+			}
+		);
 	}
 );
 
@@ -601,6 +625,7 @@ add_shortcode(
 			<ul class="st-previews" aria-label="Files ready to upload"></ul>
 			<p><label for="st-note"><strong>Short note</strong> (optional)</label><br>
 			<textarea id="st-note" name="st_note" rows="3" maxlength="1500" placeholder="What did you change, and why?"></textarea></p>
+			<p class="st-send" role="status" aria-live="polite" hidden></p>
 			<p><button type="submit" class="st-btn">Upload assignment</button></p>
 			<p class="st-small">Photos are made smaller on your phone before they upload, so you do not need to make a PDF. Please do not include customers&#8217; or staff faces.</p>
 		</form>
@@ -691,8 +716,7 @@ add_action(
 		$back      = get_permalink( $lesson_id );
 		$back      = $back ? $back : home_url( '/' );
 		$fail      = function ( $msg ) use ( $back ) {
-			wp_safe_redirect( add_query_arg( 'st_error', rawurlencode( $msg ), $back ) . '#st-assign' );
-			exit;
+			st_go( add_query_arg( 'st_error', rawurlencode( $msg ), $back ) . '#st-assign' );
 		};
 		if ( ! is_user_logged_in() ) {
 			$fail( 'Please log in first.' );
@@ -700,6 +724,11 @@ add_action(
 		check_admin_referer( 'st_submit_' . $lesson_id, 'st_nonce' );
 		if ( ! $lesson_id || ! get_post_meta( $lesson_id, '_st_assignment', true ) ) {
 			$fail( 'This page does not take assignments.' );
+		}
+		$once  = substr( sanitize_key( $_POST['st_once'] ?? '' ), 0, 40 );
+		$twice = st_already_sent( get_current_user_id(), $once );
+		if ( $twice ) {
+			st_go( add_query_arg( 'st_submitted', max( 1, count( (array) get_post_meta( $twice, '_st_files', true ) ) ), $back ) . '#st-assign' );
 		}
 		// One entry per chosen file, from st_files[] (several photos) or the older single st_file field.
 		$files = array();
@@ -773,8 +802,10 @@ add_action(
 		update_user_meta( $user->ID, '_st_last_seen', time() );
 		// Sending work does not complete the assignment. It counts once staff mark it at or above the pass mark.
 		st_sync_learner( $user->ID );
-		wp_safe_redirect( add_query_arg( 'st_submitted', count( $atts ), $back ) . '#st-assign' );
-		exit;
+		if ( '' !== $once ) {
+			update_post_meta( $sub, '_st_once', $once );
+		}
+		st_go( add_query_arg( 'st_submitted', count( $atts ), $back ) . '#st-assign' );
 	}
 );
 
@@ -894,6 +925,7 @@ function st_report() {
 			'next'      => st_next_step( $prog ),
 			'to_mark'   => 0,
 			'phone'     => (string) get_user_meta( $uid, '_st_phone', true ),
+			'record'    => st_record_of( $uid ),
 			'biz'       => (string) get_user_meta( $uid, '_st_business', true ),
 			'passed'    => array( 'quizzes' => 0, 'assignments' => 0 ),
 			'time'      => array(),
@@ -1006,7 +1038,7 @@ function st_csv_columns( $modules ) {
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' quiz best score (%)';
 	}
-	return array_merge( $cols, array( 'Quizzes attempted', 'Quizzes passed', 'Assignments submitted', 'Assignments marked', 'Assignments passed', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')' ) );
+	return array_merge( $cols, array( 'Quizzes attempted', 'Quizzes passed', 'Assignments submitted', 'Assignments marked', 'Assignments passed', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')', 'Completion confirmed (' . st_tz_label() . ')', 'Record number' ) );
 }
 
 function st_csv_row( $r, $modules ) {
@@ -1020,7 +1052,7 @@ function st_csv_row( $r, $modules ) {
 		$row[] = null === $r['quiz'][ $m['n'] ] ? '' : $r['quiz'][ $m['n'] ];
 		$att  += null === $r['quiz'][ $m['n'] ] ? 0 : 1;
 	}
-	return array_merge( $row, array( $att, $r['passed']['quizzes'], $r['sub'], $r['graded'], $r['passed']['assignments'], $r['waiting'], st_date( $r['last'] ) ) );
+	return array_merge( $row, array( $att, $r['passed']['quizzes'], $r['sub'], $r['graded'], $r['passed']['assignments'], $r['waiting'], st_date( $r['last'] ), st_date( $r['record']['at'] ?? 0 ), $r['record']['no'] ?? '' ) );
 }
 
 function st_csv_safe( $v ) {
@@ -1307,7 +1339,7 @@ function st_attention( $r ) {
 		return array( 'text' => 1 === $r['waiting'] ? 'Sent an assignment for you to mark' : 'Sent ' . (int) $r['waiting'] . ' assignments for you to mark', 'cta' => 'Mark', 'href' => '#st-sub-' . $r['to_mark'], 'urgent' => 2 );
 	}
 	if ( $r['percent'] >= 100 ) {
-		return null;
+		return $r['record'] ? null : array( 'text' => 'Passed everything. Confirm the completion record', 'cta' => 'Open', 'href' => '#st-learner-' . $r['user']->ID, 'urgent' => 1 );
 	}
 	$see  = array( 'cta' => 'Open', 'href' => '#st-learner-' . $r['user']->ID, 'urgent' => 1 );
 	$days = $r['last'] ? (int) floor( ( time() - $r['last'] ) / DAY_IN_SECONDS ) : 0;
@@ -1340,6 +1372,7 @@ function st_learner_actions( $r, $post_url ) {
 		$text = 'Hello ' . $u->first_name . ', this is Meno SAFE TRADE. ' . ( $r['started'] ? 'You have done ' . (int) $r['done'] . ' of ' . (int) $r['total'] . ' activities. ' : '' ) . 'Your next step is the ' . st_step_name( $r['next'] ) . ":\n" . st_step_url( $r['next'] );
 		$out .= st_whatsapp( $u, $text, 'Remind on WhatsApp' );
 	}
+	$out .= st_record_action( $r, $post_url );
 	if ( current_user_can( 'st_enrol_learners' ) ) {
 		$out .= '<form method="post" action="' . esc_url( $post_url ) . '" data-ask="' . esc_attr( 'Give ' . $u->first_name . ' a new password? The old one stops working.' ) . '"><input type="hidden" name="action" value="st_new_password"><input type="hidden" name="learner" value="' . (int) $u->ID . '">' . wp_nonce_field( 'st_new_password_' . $u->ID, 'st_nonce', false, false ) . '<button type="submit" class="st-btn st-btn--light">New password</button></form>';
 	}

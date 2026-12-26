@@ -1578,6 +1578,37 @@ a.st-foot-state{text-decoration:underline;}
 .st-view div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;}
 .st-view button{min-width:88px;min-height:46px;padding:0 14px;border:1px solid #ffffff66;border-radius:10px;background:transparent;color:#fff;font:600 1rem/1 inherit;}
 .st-view button[disabled]{opacity:.35;}
+
+/* ---------- Lessons on a small phone ---------- */
+.tutor-lesson-wrapper :is(ul,ol):not(.st-thumbs,.st-previews,.st-sublist){margin-left:0!important;padding-left:22px!important;}
+.st-assign .st-sublist{margin-left:0!important;}
+.tutor-learning-header-toggle-mobile .tutor-btn{width:auto!important;padding:0 8px!important;gap:6px;}
+.tutor-learning-header-toggle-mobile .tutor-btn::after{content:"Contents";font-size:.86rem;font-weight:600;}
+.tutor-learning-header-toggle-mobile{width:auto!important;margin-left:auto;}
+.ac-legend{box-sizing:border-box;}
+.ac-legend.ac-legend{padding:14px 16px!important;margin:0 0 16px!important;}
+.ac-legend.ac-legend li{line-height:1.6;}
+.ac-pill__l{overflow-wrap:normal;hyphens:none;}
+.ac-row{min-height:52px;padding:8px 14px!important;box-sizing:border-box;}
+@media (max-width:760px){.tutor-quiz-questions{justify-content:flex-start!important;}}
+.st-send.st-ok,.st-send.st-err{margin:0 0 14px;}
+@media (max-width:760px){.tutor-toast-container{top:12px!important;bottom:auto!important;}}
+
+/* ---------- Completion record ---------- */
+.st-record{margin:0 0 18px;padding:24px 18px;border:3px solid var(--st-green);border-radius:var(--st-radius-lg);background:#fff;text-align:center;box-shadow:inset 0 0 0 5px #fff,inset 0 0 0 7px #ffcc70;}
+.st-record img{width:150px;height:auto;margin:0 auto 14px;display:block;}
+.st-record p{margin:0 0 6px;}
+.st-record .st-record__name{font-size:1.9rem;font-weight:700;line-height:1.2;margin:8px 0;}
+.st-record table{border:0;width:100%;margin:16px 0;border-collapse:collapse;font-size:.92rem;}
+.st-record :is(th,td){padding:8px 4px;border:0;border-bottom:1px solid var(--st-border);text-align:left;}
+.st-record :is(th,td):not(:first-child){text-align:right;white-space:nowrap;}
+.st-record .st-record__ok{font-weight:700;color:var(--st-green);}
+@media (max-width:760px){.st-record__do .st-btn{width:100%;justify-content:center;margin-bottom:10px;}}
+@media print{body *{visibility:hidden;}.st-record,.st-record *{visibility:visible;}.st-record{position:absolute;left:0;top:0;width:100%;box-sizing:border-box;}}
+body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
+.error-404,.error404 .ast-container{background:transparent!important;}
+.error404 .site-content{background:#fff!important;}
+.error404 .ac-home{padding:40px 20px;}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );
@@ -1770,6 +1801,10 @@ foreach ( $ss_learners as $ss_login => $ss_L ) {
 		update_user_meta( $ss_uid, '_st_last_seen', $ss_t + 3 * $ss_hour );
 	}
 	st_sync_learner( $ss_uid );
+	if ( 'hilma' === $ss_login ) {
+		// One finished learner has the completion record already, the other (Martha) is waiting for staff to confirm it.
+		st_record_confirm( $ss_uid, $ss_staff, time() - 2 * $ss_day );
+	}
 }
 
 /* -------------------------------------------------------------------------

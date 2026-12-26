@@ -602,6 +602,10 @@ foreach ( $ss_learners as $ss_login => $ss_L ) {
 		update_user_meta( $ss_uid, '_st_last_seen', $ss_t + 3 * $ss_hour );
 	}
 	st_sync_learner( $ss_uid );
+	if ( 'hilma' === $ss_login ) {
+		// One finished learner has the completion record already, the other (Martha) is waiting for staff to confirm it.
+		st_record_confirm( $ss_uid, $ss_staff, time() - 2 * $ss_day );
+	}
 }
 
 /* -------------------------------------------------------------------------
