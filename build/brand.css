@@ -291,6 +291,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select{
 .st-upload input[type=file]{min-height:48px;max-width:100%;padding:4px 0;}
 .st-upload input[type=file]::file-selector-button{min-height:44px;padding:0 16px;margin-right:10px;border:1px solid var(--st-green);border-radius:var(--st-radius-sm);background:#fff;color:var(--st-green);font:inherit;font-weight:600;}
 .st-previews .st-remove{min-width:44px;min-height:44px;}
+#tutor-login-form .tutor-label,#tutor-login-form a,.tutor-login-form-wrapper a{display:inline-flex;align-items:center;min-height:44px;}
+#tutor-login-form .tutor-input-field>span{min-width:44px;min-height:44px;inset-inline-end:0!important;}
 .tutor-dashboard-nav-mobile-list a,.tutor-dashboard-nav-mobile-list button{min-width:44px;}
 .tutor-course-content-list-item-title a{display:inline-flex;align-items:center;min-height:44px;}
 }
