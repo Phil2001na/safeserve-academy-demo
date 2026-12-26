@@ -31,6 +31,7 @@ def blueprint(base):
         {'step': 'mkdir', 'path': '/wordpress/wp-content/uploads/safe-trade-media/samples'},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/course-rules.php', 'data': open_text(D + '/mu-plugin/course-rules.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/learning.php', 'data': open_text(D + '/mu-plugin/learning.php').read()},
+        {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/people.php', 'data': open_text(D + '/mu-plugin/people.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/lighter-pages.php', 'data': open_text(D + '/mu-plugin/lighter-pages.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/safe-trade-tools.php', 'data': mu},
     ]

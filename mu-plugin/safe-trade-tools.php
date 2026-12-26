@@ -247,6 +247,12 @@ add_action(
 			}
 			wp_dequeue_style( 'wp-block-library' );
 			wp_dequeue_style( 'classic-theme-styles' );
+			// Nothing on these pages uses jQuery. It was about 110 KB of every visit.
+			if ( ! current_user_can( 'manage_options' ) ) {
+				foreach ( array( 'jquery', 'jquery-core', 'jquery-migrate', 'jquery-touch-punch' ) as $h ) {
+					wp_dequeue_script( $h );
+				}
+			}
 		}
 	},
 	9999
@@ -457,6 +463,50 @@ function st_sub_files( $sub_id ) {
 	return array_values( $files );
 }
 
+/** Opens photos full screen on the same page, with Back and Next. Printed once. Without scripts the links still open the photo. */
+function st_photo_viewer() {
+	static $done = false;
+	if ( $done ) {
+		return '';
+	}
+	$done = true;
+	return <<<'HTML'
+<script>
+document.addEventListener('click', e => {
+	const link = e.target.closest('.st-thumbs a');
+	if (!link || !window.HTMLDialogElement || e.ctrlKey || e.metaKey) return;
+	e.preventDefault();
+	const all = [...link.closest('.st-thumbs').querySelectorAll('a')];
+	let at = all.indexOf(link);
+	const box = document.createElement('dialog');
+	box.className = 'st-view';
+	box.innerHTML = '<div><span></span><button type="button">Close</button></div><img alt=""><div><button type="button">Back</button><button type="button">Next</button></div>';
+	const img = box.querySelector('img'), [close, back, next] = box.querySelectorAll('button');
+	const show = n => {
+		at = Math.max(0, Math.min(all.length - 1, n));
+		img.src = all[at].href;
+		img.alt = box.querySelector('span').textContent = 'Photo ' + (at + 1) + ' of ' + all.length;
+		back.disabled = !at;
+		next.disabled = at === all.length - 1;
+	};
+	let x = null;
+	img.addEventListener('touchstart', t => { x = t.touches.length === 1 ? t.touches[0].clientX : null; }, {passive: true});
+	img.addEventListener('touchend', t => {
+		const d = x === null || (window.visualViewport && visualViewport.scale > 1.05) ? 0 : t.changedTouches[0].clientX - x;
+		if (Math.abs(d) > 60) show(at + (d < 0 ? 1 : -1));
+	});
+	back.onclick = () => show(at - 1);
+	next.onclick = () => show(at + 1);
+	close.onclick = () => box.close();
+	box.addEventListener('close', () => { box.remove(); link.focus(); });
+	document.body.append(box);
+	show(at);
+	box.showModal();
+});
+</script>
+HTML;
+}
+
 /** Photo thumbnails and file links for a submission. */
 function st_sub_files_html( $sub_id ) {
 	$files = st_sub_files( $sub_id );
@@ -486,7 +536,7 @@ function st_sub_files_html( $sub_id ) {
 			$label = 'Photo ' . ( $i + 1 ) . ' of ' . $n;
 			$out  .= '<li><a href="' . esc_url( $ph[1] ) . '" target="_blank" rel="noopener" title="' . esc_attr( $label ) . '"><img src="' . esc_url( $ph[2] ) . '" alt="' . esc_attr( $label ) . '" loading="lazy" width="96" height="96"></a></li>';
 		}
-		$out .= '</ul>';
+		$out .= '</ul>' . st_photo_viewer();
 	}
 	if ( $docs ) {
 		$out .= '<p>' . implode( '<br>', $docs ) . '</p>';
@@ -748,8 +798,23 @@ add_action(
 		update_post_meta( $sid, '_st_graded_by', get_current_user_id() );
 		update_post_meta( $sid, '_st_graded_at', time() );
 		st_sync_learner( (int) $sub->post_author );
-		$back = wp_get_referer() ? wp_get_referer() : home_url( '/' );
-		wp_safe_redirect( add_query_arg( 'st_msg', 'graded', remove_query_arg( 'st_msg', $back ) ) . '#st-assignments' );
+		$who    = get_userdata( $sub->post_author );
+		$result = st_assessment( get_post( $sid ) );
+		$name   = preg_replace( '/ assignment.*$/', '', get_the_title( (int) get_post_meta( $sid, '_st_lesson', true ) ) );
+		$left   = 0;
+		foreach ( st_submissions() as $other ) {
+			$left += 'graded' === get_post_meta( $other->ID, '_st_status', true ) ? 0 : 1;
+		}
+		$passed = 'resubmit' !== $result['key'];
+		st_staff_say(
+			array(
+				'title' => 'Saved: ' . ( $who ? $who->display_name : 'Learner' ) . ', ' . $marks . ' of ' . ( $total ? $total : 10 ) . ( $passed ? ', passed' : ', must send again' ),
+				'text'  => $left ? $left . ' more to mark.' : 'Nothing left to mark.',
+				'user'  => $who ? $who->ID : 0,
+				'tell'  => $who ? 'Hello ' . $who->first_name . ', your ' . $name . ' assignment for SAFE TRADE is marked: ' . $marks . ' of ' . ( $total ? $total : 10 ) . '. ' . ( $passed ? 'You passed. Well done!' : 'Please read the feedback and send it again.' ) . "\n" . get_permalink( (int) get_post_meta( $sid, '_st_lesson', true ) ) : '',
+			)
+		);
+		wp_safe_redirect( st_staff_url( 'st-assignments' ) );
 		exit;
 	}
 );
@@ -825,6 +890,11 @@ function st_report() {
 			'done'      => $prog['done'],
 			'total'     => $prog['total'],
 			'started'   => $prog['started'],
+			'items'     => $prog['items'],
+			'next'      => st_next_step( $prog ),
+			'to_mark'   => 0,
+			'phone'     => (string) get_user_meta( $uid, '_st_phone', true ),
+			'biz'       => (string) get_user_meta( $uid, '_st_business', true ),
 			'passed'    => array( 'quizzes' => 0, 'assignments' => 0 ),
 			'time'      => array(),
 			'quiz'      => array(),
@@ -873,6 +943,7 @@ function st_report() {
 				++$r['graded'];
 			} else {
 				++$r['waiting'];
+				$r['to_mark'] = $s->ID;
 			}
 			$last = max( $last, strtotime( $s->post_date_gmt . ' UTC' ) );
 		}
@@ -927,7 +998,7 @@ function st_date( $ts ) {
 }
 
 function st_csv_columns( $modules ) {
-	$cols = array( 'Learner name', 'Username', 'Email', 'Course', 'Enrolled date (' . st_tz_label() . ')', 'Activities done', 'Total activities', 'Percent complete', 'Course completed' );
+	$cols = array( 'Learner name', 'Business', 'Username', 'Cellphone', 'Email', 'Course', 'Enrolled date (' . st_tz_label() . ')', 'Activities done', 'Total activities', 'Percent complete', 'Course completed' );
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' time (minutes)';
 	}
@@ -939,7 +1010,7 @@ function st_csv_columns( $modules ) {
 }
 
 function st_csv_row( $r, $modules ) {
-	$row = array( $r['user']->display_name, $r['user']->user_login, $r['user']->user_email, get_the_title( st_course_id() ), st_date( $r['enrolled'] ), $r['done'], $r['total'], $r['percent'], $r['percent'] >= 100 ? 'Yes' : 'No' );
+	$row = array( $r['user']->display_name, $r['biz'], $r['user']->user_login, st_phone_show( $r['phone'] ), $r['user']->user_email, get_the_title( st_course_id() ), st_date( $r['enrolled'] ), $r['done'], $r['total'], $r['percent'], $r['percent'] >= 100 ? 'Yes' : 'No' );
 	foreach ( $modules as $m ) {
 		$row[] = st_minutes( $r['time'][ $m['n'] ] );
 	}
@@ -979,74 +1050,6 @@ add_action(
 			fputcsv( $out, array_map( 'st_csv_safe', st_csv_row( $r, $rep['modules'] ) ), ',', '"', '\\' );
 		}
 		fclose( $out );
-		exit;
-	}
-);
-
-/* =========================================================================
- * 6. Staff enrolment of learners
- * ====================================================================== */
-
-add_action(
-	'admin_post_st_enrol',
-	function () {
-		if ( ! current_user_can( 'st_enrol_learners' ) ) {
-			wp_die( 'Sorry, you are not allowed to do that.', 403 );
-		}
-		check_admin_referer( 'st_enrol', 'st_nonce' );
-		$back  = remove_query_arg( array( 'st_msg', 'st_err' ), wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
-		$email = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
-		$first = sanitize_text_field( wp_unslash( $_POST['first'] ?? '' ) );
-		$last  = sanitize_text_field( wp_unslash( $_POST['last'] ?? '' ) );
-		$biz   = sanitize_text_field( wp_unslash( $_POST['business'] ?? '' ) );
-		$user  = $email ? get_user_by( 'email', $email ) : false;
-		$pass  = '';
-		if ( ! $user ) {
-			if ( ! is_email( $email ) || '' === $first ) {
-				wp_safe_redirect( add_query_arg( 'st_err', rawurlencode( 'Please give at least a first name and a valid email address.' ), $back ) . '#st-enrol' );
-				exit;
-			}
-			$login = sanitize_user( strtolower( $first . ( $last ? '.' . $last : '' ) ), true );
-			$base  = $login ? $login : 'learner';
-			$i     = 1;
-			while ( username_exists( $login ) ) {
-				$login = $base . ( ++$i );
-			}
-			$pass = wp_generate_password( 12, false );
-			$uid  = wp_insert_user(
-				array(
-					'user_login'   => $login,
-					'user_email'   => $email,
-					'user_pass'    => $pass,
-					'first_name'   => $first,
-					'last_name'    => $last,
-					'display_name' => trim( $first . ' ' . $last ),
-					'role'         => 'subscriber',
-				)
-			);
-			if ( is_wp_error( $uid ) ) {
-				wp_safe_redirect( add_query_arg( 'st_err', rawurlencode( $uid->get_error_message() ), $back ) . '#st-enrol' );
-				exit;
-			}
-			$user = get_userdata( $uid );
-		}
-		if ( $biz ) {
-			update_user_meta( $user->ID, '_st_business', $biz );
-		}
-		$course = st_course_id();
-		$msg    = '';
-		if ( tutor_utils()->is_enrolled( $course, $user->ID ) ) {
-			$msg = $user->display_name . ' is already enrolled.';
-		} else {
-			if ( class_exists( '\Tutor\Models\EnrollmentModel' ) ) {
-				\Tutor\Models\EnrollmentModel::do_enroll( $course, 0, $user->ID );
-			} else {
-				tutor_utils()->do_enroll( $course, 0, $user->ID );
-			}
-			$msg = $user->display_name . ' is now enrolled. Username: ' . $user->user_login . ( $pass ? '. Temporary password: ' . $pass . ' (shown once; share it privately and ask the learner to change it).' : '.' );
-		}
-		set_transient( 'st_enrol_msg_' . get_current_user_id(), $msg, 300 );
-		wp_safe_redirect( add_query_arg( 'st_msg', 'enrolled', $back ) . '#st-enrol' );
 		exit;
 	}
 );
@@ -1298,6 +1301,75 @@ function st_stack_chart( $parts, $classes, $one, $many ) {
  * 8. Staff area (front end shortcode and wp-admin page share one renderer)
  * ====================================================================== */
 
+/** Why staff should look at this learner now, most pressing first. Null when all is well. */
+function st_attention( $r ) {
+	if ( $r['waiting'] > 0 ) {
+		return array( 'text' => 1 === $r['waiting'] ? 'Sent an assignment for you to mark' : 'Sent ' . (int) $r['waiting'] . ' assignments for you to mark', 'cta' => 'Mark', 'href' => '#st-sub-' . $r['to_mark'], 'urgent' => 2 );
+	}
+	if ( $r['percent'] >= 100 ) {
+		return null;
+	}
+	$see  = array( 'cta' => 'Open', 'href' => '#st-learner-' . $r['user']->ID, 'urgent' => 1 );
+	$days = $r['last'] ? (int) floor( ( time() - $r['last'] ) / DAY_IN_SECONDS ) : 0;
+	foreach ( $r['items'] as $it ) {
+		if ( 'failed' === $it['state'] ) {
+			return $see + array( 'text' => 'Has not passed the Module ' . (int) $it['module'] . ' quiz yet, best score ' . (int) $it['score'] . '%' );
+		}
+	}
+	if ( $days >= 7 ) {
+		return $see + array( 'text' => ( $r['started'] ? 'Nothing done for ' : 'Has not started, enrolled for ' ) . $days . ' days' );
+	}
+	$see['urgent'] = 0;
+	if ( in_array( 'resubmit', $r['assess'], true ) ) {
+		return $see + array( 'text' => 'Must send an assignment again' );
+	}
+	return $r['started'] ? null : $see + array( 'text' => 'Enrolled, has not started yet' );
+}
+
+/** "Module 3 quiz" for the next thing a learner has to do. */
+function st_step_name( $it ) {
+	$names = array( 'lessons' => 'lesson', 'quizzes' => 'quiz', 'assignments' => 'assignment' );
+	return $it ? 'Module ' . (int) $it['module'] . ' ' . $names[ $it['type'] ] : '';
+}
+
+/** Buttons under a learner: remind them, or give a new password. */
+function st_learner_actions( $r, $post_url ) {
+	$u   = $r['user'];
+	$out = '';
+	if ( $r['next'] ) {
+		$text = 'Hello ' . $u->first_name . ', this is Meno SAFE TRADE. ' . ( $r['started'] ? 'You have done ' . (int) $r['done'] . ' of ' . (int) $r['total'] . ' activities. ' : '' ) . 'Your next step is the ' . st_step_name( $r['next'] ) . ":\n" . st_step_url( $r['next'] );
+		$out .= st_whatsapp( $u, $text, 'Remind on WhatsApp' );
+	}
+	if ( current_user_can( 'st_enrol_learners' ) ) {
+		$out .= '<form method="post" action="' . esc_url( $post_url ) . '" data-ask="' . esc_attr( 'Give ' . $u->first_name . ' a new password? The old one stops working.' ) . '"><input type="hidden" name="action" value="st_new_password"><input type="hidden" name="learner" value="' . (int) $u->ID . '">' . wp_nonce_field( 'st_new_password_' . $u->ID, 'st_nonce', false, false ) . '<button type="submit" class="st-btn st-btn--light">New password</button></form>';
+	}
+	return $out ? '<div class="st-learner-card__do">' . $out . '</div>' : '';
+}
+
+/** One submission: photos, note and the form to mark it. */
+function st_submission_card( $sub, $post_url ) {
+	$lid    = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+	$total  = (int) get_post_meta( $lid, '_st_total_marks', true );
+	$total  = $total ? $total : 10;
+	$pass   = (int) get_post_meta( $lid, '_st_pass_marks', true );
+	$done   = 'graded' === get_post_meta( $sub->ID, '_st_status', true );
+	$author = get_userdata( $sub->post_author );
+	$note   = get_post_meta( $sub->ID, '_st_note', true );
+	$cls    = 'st-sub is-' . ( $done ? 'graded' : 'waiting' ) . ' is-' . st_assessment( $sub )['key'];
+	$head   = '<strong>' . esc_html( $author ? $author->display_name : 'Learner' ) . '</strong> ' . st_status_badge( $sub ) . '<br><span class="st-small">' . esc_html( get_the_title( $lid ) ) . '<br>Sent ' . esc_html( get_the_date( 'j M Y, H:i', $sub ) ) . '</span>';
+	$body   = st_sub_files_html( $sub->ID ) . ( $note ? '<p class="st-note">&#8220;' . esc_html( $note ) . '&#8221;</p>' : '' );
+	if ( current_user_can( 'st_grade_assignments' ) ) {
+		$body .= '<form method="post" action="' . esc_url( $post_url ) . '" class="st-grade"><input type="hidden" name="action" value="st_grade"><input type="hidden" name="sub" value="' . (int) $sub->ID . '">' . wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce', false, false )
+			. '<label>Marks out of ' . $total . ( $pass ? ' <span class="st-small">(' . $pass . ' or more passes)</span>' : '' ) . ' <input type="number" inputmode="numeric" name="marks" min="0" max="' . $total . '" value="' . esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ) . '" required></label>'
+			. '<label>Feedback for the learner <textarea name="feedback" rows="3">' . esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ) . '</textarea></label>'
+			. '<button type="submit" class="st-btn">' . ( $done ? 'Update mark' : 'Save mark' ) . '</button></form>';
+	}
+	if ( $done ) {
+		return '<details class="' . esc_attr( $cls ) . '" id="st-sub-' . (int) $sub->ID . '"><summary><span>' . $head . '</span></summary><div class="st-sub__body">' . $body . '</div></details>';
+	}
+	return '<article class="' . esc_attr( $cls ) . '" id="st-sub-' . (int) $sub->ID . '"><header>' . $head . '</header>' . $body . '</article>';
+}
+
 function st_render_staff_area() {
 	if ( ! current_user_can( 'st_view_reports' ) ) {
 		return '<div class="st-panel"><h2>Staff area</h2><p>This area is for authorised platform staff. Please <a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">log in with a staff account</a>.</p></div>';
@@ -1319,26 +1391,17 @@ function st_render_staff_area() {
 		} elseif ( ! $r['started'] ) {
 			++$not_started;
 		}
-		$low_q = false;
-		foreach ( $rep['modules'] as $m ) {
-			$mn = (int) $m['n'];
-			if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] ) {
-				$all_q[] = (int) $r['quiz'][ $mn ];
-				if ( (int) $r['quiz'][ $mn ] < 70 ) {
-					$low_q = true;
-				}
+		foreach ( $r['quiz'] as $q ) {
+			if ( null !== $q ) {
+				$all_q[] = (int) $q;
 			}
 		}
-		if ( $r['waiting'] > 0 ) {
-			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => (int) $r['waiting'] . ' assignment awaiting review', 'cta' => 'Review', 'href' => '#st-assignments', 'urgent' => true );
-		} elseif ( in_array( 'resubmit', $r['assess'], true ) ) {
-			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Assignment sent back, waiting for the learner', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => false );
-		} elseif ( ! $r['started'] ) {
-			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Enrolled but has not started yet', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => false );
-		} elseif ( $low_q ) {
-			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Quiz score below 70% pass mark', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => true );
+		$why = st_attention( $r );
+		if ( $why ) {
+			$needs_att[] = $why + array( 'name' => $r['user']->display_name );
 		}
 	}
+	usort( $needs_att, function ( $a, $b ) { return $b['urgent'] <=> $a['urgent']; } );
 	$cohort_avg_q = $all_q ? (int) round( array_sum( $all_q ) / count( $all_q ) ) : null;
 	$subs         = st_submissions();
 	$waiting      = array();
@@ -1364,60 +1427,32 @@ function st_render_staff_area() {
 		$mod_tot_mins[ $mn ] = st_minutes( $ts );
 	}
 	?>
-	<div class="st-staff-top">
-		<div class="st-staff-top__copy">
-			<h2>SAFE TRADE progress reporting</h2>
-			<p>Tracks enrolment, time spent per module, quiz scores, assignment submissions and completion rates.</p>
-		</div>
-		<div class="st-staff-top__actions">
-			<form method="post" action="<?php echo esc_url( $post_url ); ?>">
-				<input type="hidden" name="action" value="st_export_csv">
-				<?php wp_nonce_field( 'st_export_csv', 'st_nonce' ); ?>
-				<button type="submit" class="st-btn st-btn--small">Export to spreadsheet (CSV)</button>
-			</form>
-			<a class="st-btn st-btn--light st-btn--small" href="#st-enrol">Enrol learner</a>
-		</div>
-	</div>
-
-	<nav class="st-tabs" aria-label="Staff area sections"><a href="#st-overview">Overview</a><a href="#st-learners">Learners</a><a href="#st-assignments">Assignments (<?php echo count( $waiting ); ?>)</a><a href="#st-enrol">Enrol learners</a><a href="#st-exports">Exports</a></nav>
-	<?php if ( isset( $_GET['st_msg'] ) && 'graded' === $_GET['st_msg'] ) : ?><p class="st-ok" role="status">Mark saved. The learner sees it on the assignment page.</p><?php endif; ?>
+	<?php echo st_staff_said(); // phpcs:ignore ?>
+	<nav class="st-tabs" aria-label="Staff area sections"><a href="#st-overview">Overview</a><a href="#st-assignments">To mark<?php echo $waiting ? ' <b>' . count( $waiting ) . '</b>' : ''; ?></a><a href="#st-learners">Learners</a><a href="#st-enrol">Enrol</a><a href="#st-exports">Reports</a></nav>
 
 	<section id="st-overview"><h2>Overview</h2>
-	<div class="st-kpis">
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Enrolment (<?php echo (int) $in_prog; ?> in progress, <?php echo (int) $s['completed']; ?> completed, <?php echo (int) $not_started; ?> not started)</span></div>
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?> learners)</span></div>
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n<?php echo null === $cohort_avg_q ? ' is-text' : ''; ?>"><?php echo null === $cohort_avg_q ? 'No quizzes yet' : (int) $cohort_avg_q . '%'; ?></span><span class="st-kpi__l">Average quiz score across all attempts</span></div>
-		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">Assignment submissions awaiting review (<?php echo (int) $s['submitted']; ?> total)</span></a>
-	</div>
-
-	<?php echo st_staff_charts( $s, $rep['rows'], $rep['modules'] ); // phpcs:ignore ?>
-
 	<div class="st-insights-grid">
 		<div class="st-insight-card">
 			<h3>Needs attention</h3>
-			<span class="st-small">Learners with pending reviews, low quiz marks or no activity yet</span>
 			<?php if ( ! $needs_att ) : ?>
-			<p class="st-small">Every enrolled learner is on track with no pending reviews.</p>
+			<p class="st-small">All learners are on track and everything is marked.</p>
 			<?php else : ?>
 			<ul class="st-attention-list">
 			<?php foreach ( array_slice( $needs_att, 0, 6 ) as $na ) : ?>
-				<li class="st-attention-item<?php echo $na['urgent'] ? '' : ' is-mild'; ?>">
-					<div class="st-attention-item__text"><strong><?php echo esc_html( $na['name'] ); ?></strong><span><?php echo esc_html( $na['reason'] ); ?></span></div>
-					<a class="st-btn st-btn--small<?php echo $na['urgent'] ? '' : ' st-btn--light'; ?>" href="<?php echo esc_url( $na['href'] ); ?>"><?php echo esc_html( $na['cta'] ); ?></a>
-				</li>
+				<li><a class="st-attention-item<?php echo $na['urgent'] > 1 ? '' : ' is-mild'; ?>" href="<?php echo esc_attr( $na['href'] ); ?>"><span class="st-attention-item__text"><strong><?php echo esc_html( $na['name'] ); ?></strong><span><?php echo esc_html( $na['text'] ); ?></span></span><b><?php echo esc_html( $na['cta'] ); ?></b></a></li>
 			<?php endforeach; ?>
 			</ul>
+			<?php if ( count( $needs_att ) > 6 ) : ?><p><a class="st-btn st-btn--light" href="#st-learners" data-filter="attention">See all <?php echo count( $needs_att ); ?></a></p><?php endif; ?>
 			<?php endif; ?>
 		</div>
-
-		<div class="st-insight-card">
+		<div class="st-insight-card st-insight-card--feed">
 			<h3>Recent activity</h3>
-			<span class="st-small">Latest assignment submissions recorded in Windhoek time</span>
+			<span class="st-small">Latest assignments sent, Windhoek time</span>
 			<?php if ( ! $subs ) : ?>
 			<p class="st-small">No learner submissions recorded yet.</p>
 			<?php else : ?>
 			<ul class="st-feed-list">
-			<?php foreach ( array_slice( $subs, 0, 6 ) as $sub ) :
+			<?php foreach ( array_slice( $subs, 0, 5 ) as $sub ) :
 				$au  = get_userdata( $sub->post_author );
 				$lid = (int) get_post_meta( $sub->ID, '_st_lesson', true );
 			?>
@@ -1430,6 +1465,16 @@ function st_render_staff_area() {
 			<?php endif; ?>
 		</div>
 	</div>
+
+	<div class="st-kpis">
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Enrolled: <?php echo (int) $s['completed']; ?> finished, <?php echo (int) $in_prog; ?> busy, <?php echo (int) $not_started; ?> not started</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Completion rate</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n<?php echo null === $cohort_avg_q ? ' is-text' : ''; ?>"><?php echo null === $cohort_avg_q ? 'No quizzes yet' : (int) $cohort_avg_q . '%'; ?></span><span class="st-kpi__l">Average quiz score</span></div>
+		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">To mark, of <?php echo (int) $s['submitted']; ?> assignments sent</span></a>
+	</div>
+	<details class="st-more" open><summary>Charts and figures per module</summary>
+	<script>if(matchMedia('(max-width:760px)').matches)document.currentScript.parentNode.open=false;</script>
+	<?php echo st_staff_charts( $s, $rep['rows'], $rep['modules'] ); // phpcs:ignore ?>
 
 	<h3 class="st-table-title">Module breakdown</h3>
 	<div class="st-scroll"><table class="st-table"><thead><tr><th>Module</th><th>Completion rate</th><th>Average quiz score</th><th>Time spent per module</th><th>Assignment submissions</th></tr></thead><tbody>
@@ -1446,6 +1491,7 @@ function st_render_staff_area() {
 		</tr>
 	<?php endforeach; ?>
 	</tbody></table></div>
+	</details>
 	<p class="st-small">Demo data: all learner records on this site are fictional demo accounts with seeded activity. Time is counted only while a lesson or quiz page is open and in use.</p>
 	</section>
 
@@ -1456,8 +1502,9 @@ function st_render_staff_area() {
 			<input id="st-search" type="search" placeholder="Name or business">
 			<label for="st-sort">Sort</label>
 			<select id="st-sort" class="st-sort-select">
-				<option value="progress-desc">Progress high to low</option>
-				<option value="progress-asc">Progress low to high</option>
+				<option value="attention">Attention first</option>
+				<option value="progress-desc">Most progress</option>
+				<option value="progress-asc">Least progress</option>
 				<option value="name-asc">Name A to Z</option>
 				<option value="active-desc">Recently active</option>
 			</select>
@@ -1471,19 +1518,47 @@ function st_render_staff_area() {
 			<button type="button" class="st-chip" data-filter="not-started" aria-pressed="false">Not started</button>
 		</div>
 	</div>
+	<div class="st-learner-cards">
+	<?php foreach ( $rep['rows'] as $r ) :
+		$biz      = $r['biz'];
+		$why      = st_attention( $r );
+		$att_flag = $why ? '1' : '0';
+		$bucket   = $r['percent'] >= 100 ? 'completed' : ( $r['started'] ? 'progress' : 'not-started' );
+	?>
+		<details class="st-learner-card" id="st-learner-<?php echo (int) $r['user']->ID; ?>" data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
+			<summary>
+				<span class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></span>
+				<?php if ( $biz ) : ?><span class="st-learner-card__biz"><?php echo esc_html( $biz ); ?></span><?php endif; ?>
+				<?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
+				<span class="st-learner-card__now<?php echo $why ? ' is-att' : ''; ?>"><?php echo esc_html( $why ? $why['text'] : ( $r['next'] ? 'Next: ' . st_step_name( $r['next'] ) : ( $r['percent'] >= 100 ? 'Finished the course' : 'Waiting for a mark' ) ) ); ?></span>
+			</summary>
+			<dl>
+				<dt>Log in with</dt><dd><?php echo esc_html( st_login_name( $r['user'] ) ); ?></dd>
+				<dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
+				<dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M, H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
+				<dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent, <?php echo (int) $r['passed']['assignments']; ?> passed<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
+			<?php foreach ( $rep['modules'] as $m ) :
+				$n = (int) $m['n'];
+				?>
+				<dt>Module <?php echo $n; ?></dt><dd><?php echo null === ( $r['quiz'][ $n ] ?? null ) ? 'Quiz not taken' : 'Quiz ' . (int) $r['quiz'][ $n ] . '%'; ?>, <?php echo (int) st_minutes( $r['time'][ $n ] ?? 0 ); ?> min</dd>
+			<?php endforeach; ?>
+			</dl>
+			<?php echo st_learner_actions( $r, $post_url ); // phpcs:ignore ?>
+		</details>
+	<?php endforeach; ?>
+	</div>
 	<div class="st-scroll st-learners-table-wrap" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> time</th><?php endforeach; ?>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> quiz</th><?php endforeach; ?>
 	<th>Assignments</th><th>Last active</th></tr></thead><tbody>
 	<?php foreach ( $rep['rows'] as $r ) :
-		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
-		$low_q = false;
-		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
-		$att_flag = ( $r['waiting'] > 0 || ! $r['started'] || $low_q || in_array( 'resubmit', $r['assess'], true ) ) ? '1' : '0';
+		$biz      = $r['biz'];
+		$why      = st_attention( $r );
+		$att_flag = $why ? '1' : '0';
 		$bucket   = $r['percent'] >= 100 ? 'completed' : ( $r['started'] ? 'progress' : 'not-started' );
 	?>
 		<tr data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
-		<td><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><br><span class="st-small"><?php echo esc_html( $biz ); ?></span></td>
+		<td><a href="#st-learner-<?php echo (int) $r['user']->ID; ?>"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong></a><br><span class="st-small"><?php echo esc_html( $biz ); ?></span></td>
 		<td><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></td>
 		<td><span class="st-bar"><span style="width:<?php echo (int) $r['percent']; ?>%"></span></span> <?php echo (int) $r['percent']; ?>%</td>
 		<?php foreach ( $rep['modules'] as $m ) : ?><td><?php echo (int) st_minutes( $r['time'][ $m['n'] ] ?? 0 ); ?> min</td><?php endforeach; ?>
@@ -1493,37 +1568,7 @@ function st_render_staff_area() {
 		</tr>
 	<?php endforeach; ?>
 	</tbody></table></div>
-
-	<div class="st-learner-cards">
-	<?php foreach ( $rep['rows'] as $r ) :
-		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
-		$low_q = false;
-		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
-		$att_flag = ( $r['waiting'] > 0 || ! $r['started'] || $low_q || in_array( 'resubmit', $r['assess'], true ) ) ? '1' : '0';
-		$bucket   = $r['percent'] >= 100 ? 'completed' : ( $r['started'] ? 'progress' : 'not-started' );
-	?>
-		<article class="st-learner-card" data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
-			<div class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></div>
-			<?php if ( $biz ) : ?><div class="st-learner-card__biz"><?php echo esc_html( $biz ); ?></div><?php endif; ?>
-			<?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
-			<dl>
-				<dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
-				<dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent, <?php echo (int) $r['passed']['assignments']; ?> passed<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
-				<dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
-			</dl>
-			<details><summary>Time and quiz per module</summary>
-			<ul class="st-learner-card__mods">
-			<?php foreach ( $rep['modules'] as $m ) :
-				$n = (int) $m['n'];
-				$qt = isset( $r['quiz'][ $n ] ) && null !== $r['quiz'][ $n ] ? (int) $r['quiz'][ $n ] . '%' : 'not yet';
-			?>
-				<li><strong>Module <?php echo $n; ?></strong> <?php echo (int) st_minutes( $r['time'][ $n ] ?? 0 ); ?> min, quiz <?php echo esc_html( $qt ); ?></li>
-			<?php endforeach; ?>
-			</ul></details>
-		</article>
-	<?php endforeach; ?>
-	</div>
-	<p class="st-small">All times are Windhoek time (<?php echo esc_html( st_tz_label() ); ?>), the same clock learners see on quiz results and in the spreadsheet export.</p>
+	<p class="st-small">All times are Windhoek time.</p>
 	<script>
 	(() => {
 		const section = document.getElementById('st-learners');
@@ -1544,6 +1589,8 @@ function st_render_staff_area() {
 			return true;
 		}
 		function cmp(a, b, mode) {
+			if (mode === 'attention' && a.dataset.att !== b.dataset.att) return (+b.dataset.att) - (+a.dataset.att);
+			if (mode === 'attention') return (+a.dataset.pct) - (+b.dataset.pct);
 			if (mode === 'progress-asc') return (+a.dataset.pct) - (+b.dataset.pct);
 			if (mode === 'name-asc') return (a.dataset.name || '').localeCompare(b.dataset.name || '');
 			if (mode === 'active-desc') return (+b.dataset.last) - (+a.dataset.last);
@@ -1569,6 +1616,11 @@ function st_render_staff_area() {
 				update();
 			});
 		}
+		// "See all" on the overview opens this list with the filter already on.
+		document.querySelector('.st-staff').addEventListener('click', e => {
+			const a = e.target.closest('a[data-filter]');
+			if (a) section.querySelector('.st-chip[data-filter="' + a.dataset.filter + '"]').click();
+		});
 		update();
 	})();
 	</script>
@@ -1576,111 +1628,100 @@ function st_render_staff_area() {
 
 	<section id="st-assignments"><h2>Assignments</h2>
 	<?php if ( ! $subs ) : ?><p>No submissions yet.</p><?php else : ?>
-	<h3 class="st-sub-heading">Waiting for review (<?php echo count( $waiting ); ?>)</h3>
-	<?php if ( ! $waiting ) : ?><p class="st-small">All submitted assignments have been marked.</p><?php else : ?>
-	<div class="st-subs">
-	<?php foreach ( $waiting as $sub ) :
-		$lid    = (int) get_post_meta( $sub->ID, '_st_lesson', true );
-		$total  = (int) get_post_meta( $lid, '_st_total_marks', true );
-		$total  = $total ? $total : 10;
-		$akey   = st_assessment( $sub )['key'];
-		$author = get_userdata( $sub->post_author );
-		?>
-		<article class="st-sub is-waiting is-<?php echo esc_attr( $akey ); ?>">
-			<header><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><br>
-			<span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | Submitted <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></header>
-			<?php echo st_sub_files_html( $sub->ID ); // phpcs:ignore ?>
-			<?php $note = get_post_meta( $sub->ID, '_st_note', true ); if ( $note ) : ?><p class="st-note">&#8220;<?php echo esc_html( $note ); ?>&#8221;</p><?php endif; ?>
-			<?php if ( current_user_can( 'st_grade_assignments' ) ) : ?>
-			<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="st-grade">
-				<input type="hidden" name="action" value="st_grade"><input type="hidden" name="sub" value="<?php echo (int) $sub->ID; ?>">
-				<?php wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce' ); ?>
-				<label>Marks (out of <?php echo (int) $total; ?>) <input type="number" name="marks" min="0" max="<?php echo (int) $total; ?>" value="<?php echo esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ); ?>" required></label>
-				<label>Feedback for the learner <textarea name="feedback" rows="2"><?php echo esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ); ?></textarea></label>
-				<button type="submit" class="st-btn st-btn--small">Save mark</button>
-			</form>
-			<?php endif; ?>
-		</article>
-	<?php endforeach; ?>
-	</div>
+	<h3 class="st-sub-heading">Waiting for a mark (<?php echo count( $waiting ); ?>)</h3>
+	<?php if ( ! $waiting ) : ?><p class="st-small">Everything is marked.</p><?php else : ?>
+	<div class="st-subs"><?php foreach ( array_reverse( $waiting ) as $sub ) { echo st_submission_card( $sub, $post_url ); } // phpcs:ignore ?></div>
 	<?php endif; ?>
-
 	<?php if ( $graded ) : ?>
-	<h3 class="st-sub-heading">Graded (<?php echo count( $graded ); ?>)</h3>
-	<div class="st-subs">
-	<?php foreach ( $graded as $sub ) :
-		$lid    = (int) get_post_meta( $sub->ID, '_st_lesson', true );
-		$total  = (int) get_post_meta( $lid, '_st_total_marks', true );
-		$total  = $total ? $total : 10;
-		$akey   = st_assessment( $sub )['key'];
-		$author = get_userdata( $sub->post_author );
-		?>
-		<details class="st-sub is-graded is-<?php echo esc_attr( $akey ); ?>">
-			<summary><span><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><br><span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | Submitted <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></span></summary>
-			<div class="st-sub__body">
-			<?php echo st_sub_files_html( $sub->ID ); // phpcs:ignore ?>
-			<?php $note = get_post_meta( $sub->ID, '_st_note', true ); if ( $note ) : ?><p class="st-note">&#8220;<?php echo esc_html( $note ); ?>&#8221;</p><?php endif; ?>
-			<?php if ( current_user_can( 'st_grade_assignments' ) ) : ?>
-			<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="st-grade">
-				<input type="hidden" name="action" value="st_grade"><input type="hidden" name="sub" value="<?php echo (int) $sub->ID; ?>">
-				<?php wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce' ); ?>
-				<label>Marks (out of <?php echo (int) $total; ?>) <input type="number" name="marks" min="0" max="<?php echo (int) $total; ?>" value="<?php echo esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ); ?>" required></label>
-				<label>Feedback for the learner <textarea name="feedback" rows="2"><?php echo esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ); ?></textarea></label>
-				<button type="submit" class="st-btn st-btn--small">Update mark</button>
-			</form>
-			<?php endif; ?>
-			</div>
-		</details>
-	<?php endforeach; ?>
-	</div>
+	<h3 class="st-sub-heading">Marked (<?php echo count( $graded ); ?>)</h3>
+	<div class="st-subs"><?php foreach ( $graded as $sub ) { echo st_submission_card( $sub, $post_url ); } // phpcs:ignore ?></div>
 	<?php endif; ?>
 	<?php endif; ?>
 	</section>
 
-	<section id="st-enrol"><h2>Enrol learners</h2>
+	<section id="st-enrol"><h2>Enrol a learner</h2>
 	<?php
-	$msg = get_transient( 'st_enrol_msg_' . get_current_user_id() );
-	if ( $msg && isset( $_GET['st_msg'] ) ) {
-		echo '<p class="st-ok" role="status">' . esc_html( $msg ) . '</p>';
-		delete_transient( 'st_enrol_msg_' . get_current_user_id() );
-	}
-	if ( isset( $_GET['st_err'] ) ) {
-		echo '<p class="st-err" role="alert">' . esc_html( sanitize_text_field( wp_unslash( $_GET['st_err'] ) ) ) . '</p>';
-	}
+	$typed = get_transient( st_mine( 'st_typed_' ) );
+	$typed = is_array( $typed ) ? $typed : array();
+	delete_transient( st_mine( 'st_typed_' ) );
+	$val = function ( $k ) use ( $typed ) { return esc_attr( $typed[ $k ] ?? '' ); };
 	?>
-	<p>Add a learner from one of the participating food businesses. If the email address already has an account, that person is simply enrolled.</p>
+	<p>Give a cellphone number, an email address, or both. The learner logs in with it. You get a password to send to them.</p>
 	<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="st-form-grid">
 		<input type="hidden" name="action" value="st_enrol"><?php wp_nonce_field( 'st_enrol', 'st_nonce' ); ?>
-		<label>First name <input type="text" name="first" autocomplete="off"></label>
-		<label>Last name <input type="text" name="last" autocomplete="off"></label>
-		<label>Email address <input type="email" name="email" required autocomplete="off"></label>
-		<label>Business name <input type="text" name="business" autocomplete="off"></label>
+		<label>First name <input type="text" name="first" autocomplete="off" autocapitalize="words" value="<?php echo $val( 'first' ); // phpcs:ignore ?>"></label>
+		<label>Last name <input type="text" name="last" autocomplete="off" autocapitalize="words" value="<?php echo $val( 'last' ); // phpcs:ignore ?>"></label>
+		<label>Cellphone number <input type="tel" name="phone" autocomplete="off" placeholder="081 123 4567" value="<?php echo $val( 'phone' ); // phpcs:ignore ?>"></label>
+		<label>Email address <span class="st-small">(if they have one)</span> <input type="email" name="email" autocomplete="off" value="<?php echo $val( 'email' ); // phpcs:ignore ?>"></label>
+		<label>Business name <input type="text" name="business" autocomplete="off" autocapitalize="words" value="<?php echo $val( 'business' ); // phpcs:ignore ?>"></label>
 		<p><button type="submit" class="st-btn">Enrol learner</button></p>
 	</form>
 	</section>
 
-	<section id="st-exports"><h2>Exports</h2>
+	<section id="st-exports"><h2>Reports</h2>
 	<div class="st-export-row">
 	<form method="post" action="<?php echo esc_url( $post_url ); ?>"><input type="hidden" name="action" value="st_export_csv"><?php wp_nonce_field( 'st_export_csv', 'st_nonce' ); ?><button type="submit" class="st-btn">Download progress report (CSV)</button></form>
 	<form method="post" action="<?php echo esc_url( $post_url ); ?>"><input type="hidden" name="action" value="st_export_materials"><?php wp_nonce_field( 'st_export_materials', 'st_nonce' ); ?><button type="submit" class="st-btn st-btn--light">Download course materials (ZIP)</button></form>
 	</div>
 	<p class="st-small">The CSV opens in Excel, Google Sheets or LibreOffice: one row per learner with enrolment, progress, completion, time per module, best quiz score per module and assignment status. The ZIP holds every lesson as a web page, quiz questions as spreadsheets, worksheets, videos and caption files, ready to share with STREAMING.</p>
+	<?php if ( current_user_can( 'st_view_staff_training' ) ) : ?><p><a class="st-btn st-btn--light" href="<?php echo esc_url( home_url( '/staff-training/' ) ); ?>">Watch the staff training videos</a></p><?php endif; ?>
 	</section>
     <script>
     (() => {
         const staff = document.currentScript.closest('.st-staff');
         const links = [...staff.querySelectorAll('.st-tabs a')];
-        function showSection() {
-            const current = links.find(link => link.hash === location.hash) || links[0];
+        function showSection(jump) {
+            // A hash can name a tab, or one learner or assignment inside a tab.
+            const id = /^#st-[\w-]+$/.test(location.hash) ? location.hash : '';
+            const target = id ? staff.querySelector(id) : null;
+            const open = (target && target.closest('section')) || staff.querySelector(links[0].hash);
             for (const link of links) {
                 const section = staff.querySelector(link.hash);
-                section.hidden = current !== link;
-                if (current === link) link.setAttribute('aria-current', 'location');
+                section.hidden = section !== open;
+                if (section === open) link.setAttribute('aria-current', 'location');
                 else link.removeAttribute('aria-current');
             }
+            if (target && target !== open) {
+                if (target.tagName === 'DETAILS') target.open = true;
+                // Wide screens show the table and, above it, only the learner that was opened.
+                if (target.matches('.st-learner-card') && matchMedia('(min-width:761px)').matches) staff.querySelectorAll('.st-learner-card[open]').forEach(c => { c.open = c === target; });
+                requestAnimationFrame(() => target.scrollIntoView());
+            } else if (jump === true && staff.getBoundingClientRect().top < 0) {
+                staff.scrollIntoView();
+            }
         }
+        // Share sheet on phones (WhatsApp, SMS and so on), copy everywhere else.
+        staff.addEventListener('click', async e => {
+            const b = e.target.closest('[data-share]');
+            if (!b) return;
+            const text = b.dataset.share, was = b.textContent;
+            try {
+                if (!navigator.share) throw 0;
+                await navigator.share({text});
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                try { await navigator.clipboard.writeText(text); }
+                catch (no) {
+                    const t = document.createElement('textarea');
+                    t.value = text; b.after(t); t.select(); document.execCommand('copy'); t.remove();
+                }
+                b.textContent = 'Copied. Paste it in a message';
+                setTimeout(() => { b.textContent = was; }, 4000);
+            }
+        });
+        staff.addEventListener('submit', e => {
+            const ask = e.target.dataset.ask;
+            if (ask && !confirm(ask)) e.preventDefault();
+        });
+        const said = staff.querySelector('.st-said');
         showSection();
-        window.addEventListener('hashchange', showSection);
+        if (said) {
+            // The address names a tab, so the browser scrolls down to it. Bring the message back into view.
+            const up = () => requestAnimationFrame(() => scrollTo(0, 0));
+            up();
+            window.addEventListener('load', () => { up(); setTimeout(up, 120); });
+        }
+        window.addEventListener('hashchange', () => showSection(true));
     })();
     </script>
 	</div>

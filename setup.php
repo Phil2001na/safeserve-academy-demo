@@ -800,8 +800,8 @@ $ss_home_content =
 
 $ss_about_content = $ss_html(
 	'<div class="st-prose"><h2>About SAFE TRADE</h2><p>SAFE TRADE is a learning platform by Meno Safe &amp; Sustainable Foods. It helps small food businesses in Namibia access practical food safety training on their phones, so owners and staff can learn at their own pace and put each lesson into practice the same day.</p>'
-	. '<h3>How learning works</h3><ol><li>Meno&#8217;s team enrols you and gives you a username and password.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. See which answers were right and why, and try again until you pass.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback. It counts as done when it is passed.</li></ol>'
-	. '<h3>Getting help</h3><p>Forgot your password? Use <a href="' . esc_url( wp_lostpassword_url() ) . '">Lost your password</a> on the login page. For anything else, Meno&#8217;s support contact details will appear here on the live platform.</p>'
+	. '<h3>How learning works</h3><ol><li>Meno&#8217;s team enrols you with your cellphone number or email address and sends you a password.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. See which answers were right and why, and try again until you pass.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback. It counts as done when it is passed.</li></ol>'
+	. '<h3>Getting help</h3><p>Forgot your password? Ask Meno&#8217;s team for a new one. If you gave an email address, you can also use <a href="' . esc_url( wp_lostpassword_url() ) . '">Lost your password</a> on the login page. For anything else, Meno&#8217;s support contact details will appear here on the live platform.</p>'
 	. '<h3>About this concept demo</h3><p>This site is a concept demo prepared by Cantex Digital Marketing Solutions for Meno&#8217;s SAFE TRADE application. It runs on WordPress with the free Tutor LMS plugin and the free Astra theme. The lesson content is sample content written from the World Health Organization&#8217;s <em>Five Keys to Safer Food</em>; on the live platform it is replaced by Meno&#8217;s own approved materials. All learners and their activity are fictional demo data.</p></div>'
 );
 
@@ -826,8 +826,8 @@ $ss_table .= '</tbody></table></div>';
 $ss_guide_content = $ss_html(
 	'<div class="st-prose"><h2>Explore SAFE TRADE</h2><p>Follow a lesson from the kitchen to the staff report. All learner records in this demo are fictional.</p>'
     . '<ol class="st-tour"><li><a href="' . esc_url( get_permalink( $ss_built[1]['lesson'] ) ) . '">Open the first lesson</a><br>Play the captioned video or read the transcript, then download the worksheet.</li>'
-    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-learners' ) ) . '">Find a learner</a><br>Search for Selma and compare her progress, time and quiz scores.</li>'
-    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-assignments' ) ) . '">Review the work</a><br>Open an assignment, look at the feedback form and use Exports to download the report.</li></ol>'
+    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-learners' ) ) . '">Find a learner</a><br>Search for Selma and see their progress, time and quiz scores.</li>'
+    . '<li><a href="' . esc_url( home_url( '/staff-area/#st-assignments' ) ) . '">Review the work</a><br>Open an assignment, look at the feedback form and use Reports to download the report.</li></ol>'
     . '<h3>SAFE TRADE brief</h3>' . $ss_table
 	. '<h3>Extras included</h3><ul><li>Assignment uploads and marking with feedback, built with free code (no paid add on).</li><li>Time spent per module, counted only while a lesson or quiz is open and in use.</li><li>A Platform staff role, so Meno staff can see reports, mark work and enrol learners without full administrator rights.</li><li>Course materials export (ZIP) for STREAMING and for backup.</li><li>Captions burned into every video plus a separate WebVTT caption track, and a full transcript under each video.</li><li>Data use shown next to every video, videos load only on play, and a Save for offline link.</li><li>Five short staff training videos.</li></ul>'
 	. '<h3>Try another role</h3><div class="st-scroll"><table class="st-table"><thead><tr><th>Role</th><th>Username</th><th>Password</th></tr></thead><tbody><tr><td>Administrator</td><td>admin</td><td>password</td></tr><tr><td>Platform staff (Meno)</td><td>staff</td><td>SafeTrade2026!</td></tr><tr><td>Learner, halfway</td><td>selma</td><td>SafeServe2026!</td></tr><tr><td>Learner, just started</td><td>petrus</td><td>SafeServe2026!</td></tr></tbody></table></div>'
@@ -1510,6 +1510,74 @@ a.st-foot-state{text-decoration:underline;}
 .st-count.tutor-learning-nav-header-progress{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--st-mint);color:var(--st-deep);display:grid;place-items:center;font:700 .78rem/1 system-ui,sans-serif;}
 .ac-acct{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px;}
 .tutor-quiz-question-header-score,.tutor-quiz-question-header-divider:has(+.tutor-quiz-question-header-score){display:none!important;}
+
+/* ---------- Staff area on a phone ---------- */
+.st-staff .st-tabs{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:repeat(5,minmax(0,auto));justify-content:space-between;gap:4px;margin:0 -4px 16px;padding:6px 4px;background:#fff;border-bottom:1px solid var(--st-border);}
+.st-staff .st-tabs a{justify-content:center;padding:0 8px;font-size:.86rem;text-decoration:none!important;white-space:nowrap;border-radius:10px;background:transparent;}
+.st-staff .st-tabs a b{margin-left:5px;min-width:20px;padding:0 5px;border-radius:99px;background:var(--st-clay);color:#fff;font-size:.74rem;line-height:20px;text-align:center;}
+@media (max-width:380px){.st-staff .st-tabs{gap:0;}.st-staff .st-tabs a{padding:0 6px;font-size:.8rem;}}
+@media (max-width:760px){.st-insight-card--feed{display:none;}}
+@media (min-width:761px){.st-staff .st-tabs{justify-content:start;gap:8px;}.st-staff .st-tabs a{padding:0 16px;}}
+.st-staff section{scroll-margin-top:64px;}
+.st-staff section>h2:first-child{margin-top:0;}
+.st-staff .st-sub,.st-staff .st-learner-card{scroll-margin-top:72px;}
+.st-staff .st-btn{min-height:46px;box-sizing:border-box;padding-top:0;padding-bottom:0;}
+.st-staff .st-learner-card a.st-btn,.st-staff .st-said a.st-btn{background:#fff;border:1.5px solid var(--st-leaf);}
+.st-said{margin:0 0 16px;padding:14px 16px;border:1px solid var(--st-leaf);border-left-width:5px;border-radius:12px;background:var(--st-mint2);}
+.st-said.is-bad{border-color:var(--st-clay);background:#fffaf6;}
+.st-said p{margin:0 0 10px;}.st-said>:last-child{margin-bottom:0;}
+.st-said__do .st-btn{width:100%;justify-content:center;}
+.st-login{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;}
+.st-login dt{color:var(--st-muted);}.st-login dd{margin:0;font-weight:700;}
+.st-login code{font-size:1.15rem;letter-spacing:.04em;background:none;padding:0;color:inherit;}
+.st-staff .st-insights-grid{margin-top:0;}
+.st-staff .st-insight-card:first-child h3{margin-bottom:12px;}
+.st-staff .st-attention-list,.st-staff .st-feed-list{margin:0!important;padding:0!important;}
+.st-staff .st-attention-list li{margin:0;}
+.st-staff .st-learner-cards+*{margin-top:16px;}
+.st-staff a.st-attention-item{flex-wrap:nowrap;min-height:56px;text-decoration:none!important;color:inherit;}
+.st-staff .st-attention-item b{color:var(--st-green);font-size:.9rem;white-space:nowrap;}
+.st-staff .st-attention-item b::after{content:" \\203A";}
+.st-more{margin:0 0 20px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);padding:0 14px;background:#fff;}
+.st-more>summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;font-weight:700;color:var(--st-green);cursor:pointer;list-style:none;}
+.st-more>summary::-webkit-details-marker,.st-learner-card>summary::-webkit-details-marker{display:none;}
+.st-more>summary::after{content:"Show";font-size:.85rem;}.st-more[open]>summary::after{content:"Hide";}
+.st-staff .st-filter{display:grid;grid-template-columns:1fr auto;gap:6px 10px;width:100%;margin:0;}
+.st-staff .st-filter[hidden]{display:none;}
+.st-staff .st-filter label{font-size:.86rem;margin:0;}
+.st-staff .st-filter label:first-of-type{grid-area:1/1;}.st-staff .st-filter label:last-of-type{grid-area:1/2;}
+.st-staff .st-filter input[type=search]{grid-area:2/1;width:100%;min-width:0;min-height:46px;}
+.st-staff .st-filter select{grid-area:2/2;min-height:46px;max-width:150px;margin:0;}
+.st-staff .st-filter [role=status]{grid-column:1/-1;}
+@media (min-width:761px){.st-staff .st-filter{width:auto;flex:1;max-width:560px;}}
+@media (max-width:760px){.st-staff .st-chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -20px;padding:2px 20px 6px;width:calc(100% + 40px);scrollbar-width:none;}.st-staff .st-chips::-webkit-scrollbar{display:none;}.st-staff .st-chip{flex:0 0 auto;}}
+.st-staff .st-learner-card{padding:0;}
+.st-staff .st-learner-card>summary{display:block;list-style:none;padding:13px 16px;cursor:pointer;color:inherit;font-weight:400;}
+.st-learner-card>summary>span{display:block;}
+.st-learner-card>summary .st-learner-card__head{display:flex;}
+.st-learner-card>summary .st-learner-card__biz{margin:0 0 7px;}
+.st-learner-card>summary .st-meter{margin-bottom:7px;}
+.st-learner-card__now{font-size:.88rem;color:var(--st-muted);}
+.st-learner-card__now::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--st-leaf);}
+.st-learner-card__now.is-att{color:#7a3820;font-weight:600;}.st-learner-card__now.is-att::before{background:var(--st-clay);}
+.st-staff .st-learner-card dl{margin:0 16px;padding:12px 0;border-top:1px solid var(--st-border);font-size:.9rem;}
+.st-learner-card__do{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 16px;}
+.st-learner-card__do form{margin:0;}
+@media (max-width:760px){.st-learner-card__do>*,.st-learner-card__do .st-btn{flex:1 1 auto;width:100%;justify-content:center;}}
+@media (min-width:761px){.st-staff .st-learner-cards{display:block;}.st-staff .st-learner-card:not([open]){display:none;}.st-staff .st-learner-card{max-width:560px;margin-bottom:16px;}}
+.st-staff .st-grade input[type=number]{max-width:140px;font-size:1.15rem;min-height:48px;}
+.st-staff .st-grade .st-btn{justify-content:center;}
+.st-staff .st-export-row .st-btn{width:100%;justify-content:center;}
+@media (max-width:760px){.st-staff .st-export-row form,.st-staff .st-form-grid .st-btn{width:100%;justify-content:center;}}
+
+/* ---------- Photos of an assignment, full screen ---------- */
+.st-view{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0d1712;color:#fff;}
+.st-view[open]{display:grid;grid-template-rows:auto 1fr auto;}
+.st-view::backdrop{background:#0d1712;}
+.st-view img{width:100%;height:100%;min-height:0;object-fit:contain;}
+.st-view div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;}
+.st-view button{min-width:88px;min-height:46px;padding:0 14px;border:1px solid #ffffff66;border-radius:10px;background:transparent;color:#fff;font:600 1rem/1 inherit;}
+.st-view button[disabled]{opacity:.35;}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );

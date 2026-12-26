@@ -18,7 +18,8 @@ The lessons are sample content written from the World Health Organization's Five
 | `mu-plugin/safe-trade-tools.php` | The Cantex extension, also embedded into the blueprints. |
 | `mu-plugin/course-rules.php` | What counts as done, one home for learners, quiz results with explanations, also embedded into the blueprints. See Course rules below. |
 | `mu-plugin/learning.php` | The learning workspace (My learning), also embedded into the blueprints. |
-| `mu-plugin/lighter-pages.php` | Keeps learner pages under 500 KB, also embedded into the blueprints. See Lighter pages below. |
+| `mu-plugin/people.php` | Enrolment and log in by cellphone number, passwords staff can hand over, WhatsApp reminders, also embedded into the blueprints. See Staff area below. |
+| `mu-plugin/lighter-pages.php` | Keeps learner pages under 500 KB and staff pages under 250 KB, also embedded into the blueprints. See Lighter pages below. |
 | `media/` | Four lesson videos (MP4, 854x480) with WebVTT captions and posters; `media/staff/` holds five staff training videos (MP4, 1280x720) with captions and posters; `media/samples/` holds the sample learner work, with a source for every picture in `SOURCES.md`. |
 | `build/` | Build sources: `build_blueprint.py`, the setup parts, CSS (`site.css`, `brand.css` and others), video scripts and renderers. `samples.json` holds the note, files and feedback of each sample submission. |
 
@@ -50,7 +51,7 @@ The demo opens in administrator preview. Use **Demo guide** to try an enrolled a
 
 The workspace in `mu-plugin/learning.php` shows the signed-in learner's own progress, worked out by the course rules below. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
 
-To rebuild, run `python3 build/build_blueprint.py local` (no extra packages needed). Both blueprints embed the four PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
+To rebuild, run `python3 build/build_blueprint.py local` (no extra packages needed). Both blueprints embed the five PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
 
 ## Course rules
 
@@ -61,15 +62,23 @@ To rebuild, run `python3 build/build_blueprint.py local` (no extra packages need
 * **Quizzes.** Learners can try as often as they like, because a quiz must be passed to finish. To limit the tries again, set `attempts_allowed` in `build/helpers.php.part`; staff then need a way to give a learner more tries.
 * **One home.** Learners always return to My learning. Tutor's own dashboard sends learners to My learning and staff to the staff area; administrators and instructors keep it. My account has the password change and Log out. Discussions, Announcements and public sign-up are off: staff enrol the learners.
 
+## Staff area
+
+Made for a phone first. The overview starts with who needs attention, and each line opens that assignment or learner.
+
+* **Cellphone numbers.** A learner can be enrolled with a cellphone number, an email address or both, and can log in with either or with the username. Numbers without a country code are read as Namibian.
+* **Passwords.** Staff see a new password once and can pass it on from the phone's own share menu. Staff can also give an enrolled learner a new password, because many learners have no email address for a reset link.
+* **WhatsApp.** The buttons open WhatsApp on the staff member's phone with a message ready to send. The platform sends nothing itself, and there is no cost or account to set up.
+
 ## Lighter pages
 
-`mu-plugin/lighter-pages.php` makes the pages a learner opens smaller without changing any Tutor LMS or Astra file:
+`mu-plugin/lighter-pages.php` makes the learner and staff pages smaller without changing any Tutor LMS or Astra file:
 
 * It combines the CSS and keeps only the rules a page can use, saved in `wp-content/uploads/st-light/`.
 * It leaves out scripts that learners never use (the TinyMCE editor, moment, React, drag and drop) and serves Tutor's own scripts without comments.
 * It sends only the icons learner pages show. Any other icon still loads the full font.
 
-Administrators and instructors always get the original pages, so **log in as a learner to see the lighter ones**. The demo opens as administrator. To switch it off, add `define( 'ST_LIGHT_PAGES', false );` to `wp-config.php`. After a Tutor LMS or Astra update, check a lesson, a quiz and an assignment as a learner. The saved files renew themselves when the originals change.
+Administrators and instructors always get the original pages, so **log in as a learner or as staff to see the lighter ones**. The demo opens as administrator. To switch it off, add `define( 'ST_LIGHT_PAGES', false );` to `wp-config.php`. After a Tutor LMS or Astra update, check a lesson, a quiz and an assignment as a learner. The saved files renew themselves when the originals change.
 
 ## Before merging back
 

@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** Pages this file works on: the learner pages, for everyone except administrators (they keep the full WordPress tools). */
+/** Pages this file works on: every learner and staff page, for everyone except administrators (they keep the full WordPress tools). */
 function st_light_on() {
 	static $on = null;
 	if ( null !== $on ) {
@@ -25,7 +25,7 @@ function st_light_on() {
 		$on = false;
 		return $on;
 	}
-	$on = is_front_page() || is_singular( array( tutor()->course_post_type, tutor()->lesson_post_type, tutor()->quiz_post_type ) ) || st_light_is_dashboard();
+	$on = is_page() || is_front_page() || is_singular( array( tutor()->course_post_type, tutor()->lesson_post_type, tutor()->quiz_post_type ) );
 	return $on;
 }
 

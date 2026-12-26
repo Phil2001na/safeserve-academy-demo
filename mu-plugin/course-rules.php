@@ -358,7 +358,7 @@ function st_account_page() {
 	?>
 	<div class="academy">
 	  <header class="ac-head"><div><small>SAFE TRADE &nbsp; / &nbsp; My account</small><h1><?php echo esc_html( $user->display_name ); ?></h1></div></header>
-	  <p class="ac-lead">Username: <strong><?php echo esc_html( $user->user_login ); ?></strong><br>Email: <strong><?php echo esc_html( $user->user_email ); ?></strong><?php if ( $biz ) : ?><br><?php echo esc_html( $biz ); ?><?php endif; ?></p>
+	  <p class="ac-lead">Username: <strong><?php echo esc_html( $user->user_login ); ?></strong><?php foreach ( array_filter( array( 'Cellphone' => st_phone_show( get_user_meta( $user->ID, '_st_phone', true ) ), 'Email' => $user->user_email ) ) as $k => $v ) : ?><br><?php echo $k; // phpcs:ignore ?>: <strong><?php echo esc_html( $v ); ?></strong><?php endforeach; ?><?php if ( $biz ) : ?><br><?php echo esc_html( $biz ); ?><?php endif; ?></p>
 	  <p class="ac-acct"><a class="st-btn" href="<?php echo esc_url( $home ); ?>"><?php echo home_url( '/' ) === $home ? 'Back to My learning' : 'Open the staff area'; ?></a>
 	  <a class="st-btn st-btn--light" href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>">Log out</a></p>
 	  <h2 id="st-pw">Change your password</h2>
@@ -370,7 +370,7 @@ function st_account_page() {
 		<label>New password (8 characters or more) <input type="password" name="new" autocomplete="new-password" minlength="8" required></label>
 		<p><button type="submit" class="st-btn">Save new password</button></p>
 	  </form>
-	  <p class="st-small">Is your name or email wrong? Ask Meno&#8217;s team to correct it.</p>
+	  <p class="st-small">Is something here wrong? Ask Meno&#8217;s team to correct it.</p>
 	</div>
 	<?php
 	return ob_get_clean();
