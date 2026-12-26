@@ -298,6 +298,13 @@ add_filter(
 	10,
 	2
 );
+// Phone-friendly login page: Meno palette, 16px inputs (no iOS zoom), >=44px tap targets.
+add_action(
+	'login_enqueue_scripts',
+	function () {
+		echo '<style>html,body.login{background:#f3f8f0;overflow-x:clip;overscroll-behavior-x:none}body.login form{border-radius:16px;border:1px solid #dbe8d4;box-shadow:0 2px 12px rgba(16,48,27,.07)}body.login input[type=text],body.login input[type=password],body.login input[type=email]{font-size:16px!important;min-height:44px;border-radius:8px;border:1px solid #b6cbb2}body.login .button-primary{background:#1f5c36!important;border-color:#1f5c36!important;min-height:44px;padding:0 18px;border-radius:8px;font-size:16px;touch-action:manipulation}body.login .button-primary:hover{background:#174a2b!important}body.login #nav a,body.login #backtoblog a,body.login .wp-hide-pw{min-height:44px;display:inline-flex;align-items:center;touch-action:manipulation;color:#1f5c36}</style>';
+	}
+);
 
 /*
  * Tutor's score circles count up from 0 to the real result over one second (the "animated" option of its
@@ -1137,38 +1144,90 @@ function st_progress( $pct, $label = '' ) {
 	return '<span class="st-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . $pct . '" aria-label="' . esc_attr( $label ) . '"><span style="width:' . $pct . '%"></span></span>';
 }
 
-/** Inline SVG bar chart (no JS) for average active minutes per module. */
-function st_svg_bars( $mods ) {
+/** Inline SVG bar chart (no JS) for time spent per module (total cohort minutes and average per learner). */
+function st_svg_bars( $mods, $rows = array() ) {
 	$values = array();
+	$totals = array();
 	foreach ( $mods as $m ) {
-		$values[ 'Module ' . (int) $m['n'] ] = (int) $m['avg_time'];
+		$n = (int) $m['n'];
+		$tot_sec = 0;
+		foreach ( $rows as $r ) {
+			$tot_sec += (int) ( $r['time'][ $n ] ?? 0 );
+		}
+		$values[ 'Module ' . $n ] = (int) $m['avg_time'];
+		$totals[ 'Module ' . $n ] = st_minutes( $tot_sec );
 	}
 	if ( ! $values ) {
 		return '';
 	}
 	$max = max( 1, max( $values ) );
 	$n   = count( $values );
-	$w   = 320;
-	$h   = 148;
+	$w   = 340;
+	$h   = 162;
 	$gap = 16;
 	$bw  = ( $w - $gap * ( $n + 1 ) ) / $n;
 	$i   = 0;
 	$svg = '';
 	foreach ( $values as $label => $v ) {
-		$bh   = max( 4, round( ( $h - 46 ) * $v / $max, 1 ) );
+		$bh   = max( 4, round( ( $h - 58 ) * $v / $max, 1 ) );
 		$x    = round( $gap + $i * ( $bw + $gap ), 1 );
-		$y    = round( $h - 24 - $bh, 1 );
+		$y    = round( $h - 36 - $bh, 1 );
 		$cx   = round( $x + $bw / 2, 1 );
 		$svg .= '<rect x="' . $x . '" y="' . $y . '" width="' . round( $bw, 1 ) . '" height="' . $bh . '" rx="6" fill="#5f9e4a"/>'
-			. '<text x="' . $cx . '" y="' . round( $y - 6, 1 ) . '" text-anchor="middle" font-size="12" font-weight="700" fill="#174a2b">' . (int) $v . ' min</text>'
-			. '<text x="' . $cx . '" y="' . ( $h - 6 ) . '" text-anchor="middle" font-size="11" fill="#3d4f43">' . esc_html( $label ) . '</text>';
+			. '<text x="' . $cx . '" y="' . round( $y - 6, 1 ) . '" text-anchor="middle" font-size="11" font-weight="700" fill="#174a2b">' . (int) $v . ' min avg</text>'
+			. '<text x="' . $cx . '" y="' . ( $h - 20 ) . '" text-anchor="middle" font-size="11" font-weight="600" fill="#10301b">' . esc_html( $label ) . '</text>'
+			. '<text x="' . $cx . '" y="' . ( $h - 5 ) . '" text-anchor="middle" font-size="10" fill="#3d4f43">' . (int) $totals[ $label ] . ' min total</text>';
 		$i++;
 	}
-	return '<svg class="st-svg-chart" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="Average active minutes per module">' . $svg . '</svg>';
+	return '<svg class="st-svg-chart" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="Time spent per module in minutes">' . $svg . '</svg>';
+}
+
+/** Inline SVG quiz score distribution chart (no JS) from real learner best quiz scores. */
+function st_svg_quiz_dist( $rows, $modules ) {
+	$bands = array(
+		'Below 70%'   => array( 'n' => 0, 'color' => '#c4623e' ),
+		'70% to 84%'  => array( 'n' => 0, 'color' => '#5f9e4a' ),
+		'85% to 100%' => array( 'n' => 0, 'color' => '#174a2b' ),
+	);
+	$total_attempts = 0;
+	foreach ( $rows as $r ) {
+		foreach ( $modules as $m ) {
+			$n = (int) $m['n'];
+			if ( isset( $r['quiz'][ $n ] ) && null !== $r['quiz'][ $n ] ) {
+				$q = (int) $r['quiz'][ $n ];
+				++$total_attempts;
+				if ( $q < 70 ) {
+					++$bands['Below 70%']['n'];
+				} elseif ( $q < 85 ) {
+					++$bands['70% to 84%']['n'];
+				} else {
+					++$bands['85% to 100%']['n'];
+				}
+			}
+		}
+	}
+	if ( ! $total_attempts ) {
+		return '<p class="st-small">No quiz scores recorded yet.</p>';
+	}
+	$max = max( 1, max( array_column( $bands, 'n' ) ) );
+	$w   = 340;
+	$h   = 136;
+	$y   = 14;
+	$svg = '';
+	foreach ( $bands as $label => $b ) {
+		$bar_w = max( 6, round( 180 * $b['n'] / $max, 1 ) );
+		$pct   = (int) round( 100 * $b['n'] / $total_attempts );
+		$svg  .= '<text x="0" y="' . ( $y + 15 ) . '" font-size="11" font-weight="600" fill="#10301b">' . esc_html( $label ) . '</text>'
+			. '<rect x="92" y="' . $y . '" width="180" height="22" rx="6" fill="#e8f2e3"/>'
+			. '<rect x="92" y="' . $y . '" width="' . $bar_w . '" height="22" rx="6" fill="' . esc_attr( $b['color'] ) . '"/>'
+			. '<text x="280" y="' . ( $y + 15 ) . '" font-size="11" font-weight="700" fill="#174a2b">' . (int) $b['n'] . ' (' . $pct . '%)</text>';
+		$y += 40;
+	}
+	return '<svg class="st-svg-chart" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="Quiz score distribution across all learner attempts">' . $svg . '</svg>';
 }
 
 /** Charts for the staff overview, drawn from st_report() figures only (CSS and inline SVG, no JS). */
-function st_staff_charts( $s ) {
+function st_staff_charts( $s, $rows = array(), $modules = array() ) {
 	$mods = (array) $s['mod'];
 	if ( ! $mods || ! $s['enrolled'] ) {
 		return '';
@@ -1180,23 +1239,27 @@ function st_staff_charts( $s ) {
 	$avg_pct  = $pct( $s['avg'] );
 
 	$out  = '<div class="st-donuts">';
-	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $comp_pct, 'Course completion rate' )
-		. '<figcaption class="st-donut-meta"><h3>Course completion rate</h3><p>' . (int) $s['completed'] . ' of ' . (int) $s['enrolled'] . ' enrolled learners finished all four modules</p></figcaption></figure>';
+	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $comp_pct, 'Completion rate' )
+		. '<figcaption class="st-donut-meta"><h3>Completion rate</h3><p>' . (int) $s['completed'] . ' of ' . (int) $s['enrolled'] . ' enrolled learners completed all four modules</p></figcaption></figure>';
 	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $avg_pct, 'Average learner progress' )
-		. '<figcaption class="st-donut-meta"><h3>Average learner progress</h3><p>Mean share of course activities completed across all ' . (int) $s['enrolled'] . ' learners</p></figcaption></figure>';
+		. '<figcaption class="st-donut-meta"><h3>Average learner progress</h3><p>Mean share of course activities finished across all ' . (int) $s['enrolled'] . ' enrolled learners</p></figcaption></figure>';
 	$out .= '</div>';
 
 	$out .= '<div class="st-charts">';
 
-	$out .= '<figure class="st-chart"><figcaption><h3>Module completion</h3><p>Share of the ' . (int) $s['enrolled'] . ' enrolled learners who finished each module</p></figcaption><ul class="st-hbars">';
+	$out .= '<figure class="st-chart"><figcaption><h3>Module completion rates</h3><p>Share of enrolled learners who finished each module</p></figcaption><ul class="st-hbars">';
 	foreach ( $mods as $m ) {
 		$v    = $pct( $m['done_rate'] );
 		$out .= '<li><span class="st-hbars__label">Module ' . (int) $m['n'] . '</span><span class="st-hbars__val">' . $v . '%</span><span class="st-hbars__track" aria-hidden="true"><span style="width:' . $v . '%"></span></span></li>';
 	}
 	$out .= '</ul></figure>';
 
+	$out .= '<figure class="st-chart"><figcaption><h3>Quiz score distribution</h3><p>Best quiz scores across all modules and learners</p></figcaption>' . st_svg_quiz_dist( $rows, $modules ) . '</figure>';
+
+	$out .= '<figure class="st-chart"><figcaption><h3>Time spent per module</h3><p>Average active minutes per learner and total minutes across the cohort</p></figcaption>' . st_svg_bars( $mods, $rows ) . '</figure>';
+
 	$pass_seen = array_filter( array_column( $mods, 'pass' ), 'is_numeric' );
-	$out      .= '<figure class="st-chart"><figcaption><h3>Average best quiz score</h3><p>Best attempt per learner, averaged by module' . ( $pass_seen ? '. The gold line is the pass mark.' : '' ) . '</p></figcaption><ul class="st-hbars st-hbars--quiz">';
+	$out      .= '<figure class="st-chart"><figcaption><h3>Quiz scores by module</h3><p>Best attempt per learner, averaged per module' . ( $pass_seen ? '. The gold line marks the pass mark.' : '' ) . '</p></figcaption><ul class="st-hbars st-hbars--quiz">';
 	foreach ( $mods as $m ) {
 		$has  = null !== $m['avg_quiz'];
 		$v    = $has ? $pct( $m['avg_quiz'] ) : 0;
@@ -1206,11 +1269,6 @@ function st_staff_charts( $s ) {
 	}
 	$out .= '</ul>' . ( $pass_seen ? '<p class="st-chart__key"><i class="st-passkey"></i> Pass mark ' . (int) max( $pass_seen ) . '%</p>' : '' ) . '</figure>';
 
-	$out .= '<figure class="st-chart"><figcaption><h3>Average time per learner</h3><p>Active minutes in each module, counted while a lesson or quiz is open</p></figcaption>' . st_svg_bars( $mods ) . '</figure>';
-
-	$bands = array( 'Not started', 'Under half', 'Half or more', 'Completed' );
-	$out  .= '<figure class="st-chart"><figcaption><h3>Learner progress</h3><p>How far each of the ' . (int) $s['enrolled'] . ' enrolled learners is through the course</p></figcaption>' . st_stack_chart( array_combine( $bands, $s['bands'] ), array( 'st-k0', 'st-k1', 'st-k2', 'st-k3' ), 'learner', 'learners' ) . '</figure>';
-
 	$a     = $s['assess'];
 	$parts = array( 'Awaiting review' => $a['awaiting'], 'Passed' => $a['passed'], 'Resubmission required' => $a['resubmit'] );
 	$cls   = array( 'st-kwait', 'st-kpass', 'st-kredo' );
@@ -1218,7 +1276,7 @@ function st_staff_charts( $s ) {
 		$parts['Marked'] = $a['marked'];
 		$cls[]           = 'st-k2';
 	}
-	$out .= '<figure class="st-chart"><figcaption><h3>Assignment results</h3><p>Latest submission for each learner and assignment</p></figcaption>' . st_stack_chart( $parts, $cls, 'assignment', 'assignments' ) . '</figure>';
+	$out .= '<figure class="st-chart"><figcaption><h3>Assignment submissions</h3><p>Latest submission status for each learner and module</p></figcaption>' . st_stack_chart( $parts, $cls, 'assignment', 'assignments' ) . '</figure>';
 
 	return $out . '</div>';
 }
@@ -1256,113 +1314,269 @@ function st_render_staff_area() {
 	ob_start();
 	?>
 	<div class="st-staff">
-	<nav class="st-tabs" aria-label="Staff area sections"><a href="#st-overview">Overview</a><a href="#st-learners">Learners</a><a href="#st-assignments">Assignments</a><a href="#st-enrol">Enrol learners</a><a href="#st-exports">Exports</a></nav>
-	<?php if ( isset( $_GET['st_msg'] ) && 'graded' === $_GET['st_msg'] ) : ?><p class="st-ok" role="status">Mark saved. The learner sees it on the assignment page.</p><?php endif; ?>
-	<section id="st-overview"><h2>Overview</h2>
-	<div class="st-kpis">
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Learners enrolled</span></div>
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['avg']; ?>%</span><span class="st-kpi__l">Average progress</span></div>
-		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Course completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?>)</span></div>
-		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">Assignments awaiting review</span></a>
-	</div>
-	<?php echo st_staff_charts( $s ); // phpcs:ignore ?>
-	<h3 class="st-table-title">Module figures</h3>
-	<div class="st-scroll"><table class="st-table"><thead><tr><th>Module</th><th>Module completion rate</th><th>Average best quiz score</th><th>Average time per learner</th></tr></thead><tbody>
-	<?php foreach ( $s['mod'] as $n => $m ) : ?>
-		<tr><td><?php echo esc_html( $m['title'] ); ?></td><td><span class="st-bar"><span style="width:<?php echo (int) $m['done_rate']; ?>%"></span></span> <?php echo (int) $m['done_rate']; ?>%</td><td><?php echo null === $m['avg_quiz'] ? 'No attempts yet' : (int) $m['avg_quiz'] . '%'; ?></td><td><?php echo (int) $m['avg_time']; ?> min</td></tr>
-	<?php endforeach; ?>
-	</tbody></table></div>
-	<p class="st-small">Demo data: the learners on this site are fictional demo accounts with seeded activity. Time is counted only while a lesson or quiz page is open and in use.</p>
-	</section>
-
-	<section id="st-learners"><h2>Learners</h2>
-	<div class="st-filter" hidden>
-        <label for="st-search">Find a learner</label>
-        <input id="st-search" type="search" placeholder="Name or business">
-        <span role="status"></span>
-    </div>
-    <div class="st-scroll st-learners-table-wrap" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
-	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> time</th><?php endforeach; ?>
-	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> quiz</th><?php endforeach; ?>
-	<th>Assignments</th><th>Last active</th></tr></thead><tbody>
-	<?php foreach ( $rep['rows'] as $r ) : ?>
-		<tr><td><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><br><span class="st-small"><?php echo esc_html( get_user_meta( $r['user']->ID, '_st_business', true ) ); ?></span></td>
-		<td><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></td>
-		<td><span class="st-bar"><span style="width:<?php echo (int) $r['percent']; ?>%"></span></span> <?php echo (int) $r['percent']; ?>%</td>
-		<?php foreach ( $rep['modules'] as $m ) : ?><td><?php echo (int) st_minutes( $r['time'][ $m['n'] ] ); ?> min</td><?php endforeach; ?>
-		<?php foreach ( $rep['modules'] as $m ) : $q = $r['quiz'][ $m['n'] ]; ?><td><?php echo null === $q ? '<span class="st-muted">not yet</span>' : (int) $q . '%'; ?></td><?php endforeach; ?>
-		<?php $redo = count( array_keys( $r['assess'], 'resubmit', true ) ); ?>
-		<td><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?><?php echo $redo ? ', ' . (int) $redo . ' to resubmit' : ''; ?></td>
-		<td><?php echo esc_html( wp_date( 'j M H:i', $r['last'] ) ); ?></td></tr>
-	<?php endforeach; ?>
-	</tbody></table></div>
-	<p class="st-small">All times are <?php echo esc_html( st_tz_label() ); ?>, the same clock learners see on their quiz results and in the CSV export.</p>
-    <div class="st-learner-cards">
-    <?php foreach ( $rep['rows'] as $r ) :
-        $biz = get_user_meta( $r['user']->ID, '_st_business', true );
-        $search_txt = strtolower( $r['user']->display_name . ' ' . $biz );
-    ?>
-        <article class="st-learner-card" data-search="<?php echo esc_attr( $search_txt ); ?>">
-            <div class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></div>
-            <?php if ( $biz ) : ?><div class="st-learner-card__biz"><?php echo esc_html( $biz ); ?></div><?php endif; ?>
-            <?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
-            <dl>
-                <dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
-                <dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
-                <dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
-            </dl>
-            <details><summary>Time and quiz per module</summary>
-            <ul class="st-learner-card__mods">
-            <?php foreach ( $rep['modules'] as $m ) :
-                $n = (int) $m['n'];
-                $qt = isset( $r['quiz'][ $n ] ) && null !== $r['quiz'][ $n ] ? (int) $r['quiz'][ $n ] . '%' : 'not yet';
-            ?>
-                <li><strong>Module <?php echo $n; ?></strong> <?php echo (int) ( $r['time'][ $n ] ?? 0 ); ?> min, quiz <?php echo esc_html( $qt ); ?></li>
-            <?php endforeach; ?>
-            </ul></details>
-        </article>
-    <?php endforeach; ?>
-    </div>
-    <script>
-    (() => {
-        const section = document.getElementById('st-learners');
-        const filter = section.querySelector('.st-filter');
-        const search = filter.querySelector('input');
-        const rows = Array.from(section.querySelectorAll('tbody tr'));
-        const cards = Array.from(section.querySelectorAll('.st-learner-card'));
-        function update() {
-            const query = search.value.trim().toLowerCase();
-            let count = 0;
-            for (const row of rows) {
-                row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
-                if (!row.hidden) count++;
-            }
-            for (const card of cards) {
-                card.hidden = !(card.dataset.search || '').includes(query);
-            }
-            filter.querySelector('[role=status]').textContent = count ? count + ' of ' + rows.length + ' shown' : 'No matching learners';
-        }
-        filter.hidden = false;
-        search.addEventListener('input', update);
-        update();
-    })();
-    </script>
-    </section>
-
-	<section id="st-assignments"><h2>Assignments</h2>
 	<?php
-	$subs    = st_submissions();
-	$waiting = array();
-	$graded  = array();
+	$all_q = array();
+	$in_prog = 0;
+	$needs_att = array();
+	foreach ( $rep['rows'] as $r ) {
+		if ( $r['percent'] > 0 && $r['percent'] < 100 ) {
+			++$in_prog;
+		}
+		$low_q = false;
+		foreach ( $rep['modules'] as $m ) {
+			$mn = (int) $m['n'];
+			if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] ) {
+				$all_q[] = (int) $r['quiz'][ $mn ];
+				if ( (int) $r['quiz'][ $mn ] < 70 ) {
+					$low_q = true;
+				}
+			}
+		}
+		if ( $r['waiting'] > 0 ) {
+			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => (int) $r['waiting'] . ' assignment awaiting review', 'cta' => 'Review', 'href' => '#st-assignments', 'urgent' => true );
+		} elseif ( 0 === (int) $r['percent'] ) {
+			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Enrolled but has not started yet', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => false );
+		} elseif ( $low_q ) {
+			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Quiz score below 70% pass mark', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => true );
+		}
+	}
+	$cohort_avg_q = $all_q ? (int) round( array_sum( $all_q ) / count( $all_q ) ) : null;
+	$subs         = st_submissions();
+	$waiting      = array();
+	$graded       = array();
+	$mod_subs     = array();
 	foreach ( $subs as $sub ) {
+		$lid = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+		$tid = st_topic_of( $lid );
+		$mod_subs[ $tid ] = ( $mod_subs[ $tid ] ?? 0 ) + 1;
 		if ( 'graded' === get_post_meta( $sub->ID, '_st_status', true ) ) {
 			$graded[] = $sub;
 		} else {
 			$waiting[] = $sub;
 		}
 	}
-	if ( ! $subs ) :
-	?><p>No submissions yet.</p><?php else : ?>
+	$mod_tot_mins = array();
+	foreach ( $rep['modules'] as $m ) {
+		$mn = (int) $m['n'];
+		$ts = 0;
+		foreach ( $rep['rows'] as $r ) {
+			$ts += (int) ( $r['time'][ $mn ] ?? 0 );
+		}
+		$mod_tot_mins[ $mn ] = st_minutes( $ts );
+	}
+	?>
+	<div class="st-staff-top">
+		<div class="st-staff-top__copy">
+			<h2>SAFE TRADE progress reporting</h2>
+			<p>Tracks enrolment, time spent per module, quiz scores, assignment submissions and completion rates.</p>
+		</div>
+		<div class="st-staff-top__actions">
+			<form method="post" action="<?php echo esc_url( $post_url ); ?>">
+				<input type="hidden" name="action" value="st_export_csv">
+				<?php wp_nonce_field( 'st_export_csv', 'st_nonce' ); ?>
+				<button type="submit" class="st-btn st-btn--small">Export to spreadsheet (CSV)</button>
+			</form>
+			<a class="st-btn st-btn--light st-btn--small" href="#st-enrol">Enrol learner</a>
+		</div>
+	</div>
+
+	<nav class="st-tabs" aria-label="Staff area sections"><a href="#st-overview">Overview</a><a href="#st-learners">Learners</a><a href="#st-assignments">Assignments (<?php echo count( $waiting ); ?>)</a><a href="#st-enrol">Enrol learners</a><a href="#st-exports">Exports</a></nav>
+	<?php if ( isset( $_GET['st_msg'] ) && 'graded' === $_GET['st_msg'] ) : ?><p class="st-ok" role="status">Mark saved. The learner sees it on the assignment page.</p><?php endif; ?>
+
+	<section id="st-overview"><h2>Overview</h2>
+	<div class="st-kpis">
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Enrolment (<?php echo (int) $in_prog; ?> in progress, <?php echo (int) $s['completed']; ?> completed)</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?> learners)</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo null === $cohort_avg_q ? 'None' : (int) $cohort_avg_q . '%'; ?></span><span class="st-kpi__l">Average quiz score across all attempts</span></div>
+		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">Assignment submissions awaiting review (<?php echo (int) $s['submitted']; ?> total)</span></a>
+	</div>
+
+	<?php echo st_staff_charts( $s, $rep['rows'], $rep['modules'] ); // phpcs:ignore ?>
+
+	<div class="st-insights-grid">
+		<div class="st-insight-card">
+			<h3>Needs attention</h3>
+			<span class="st-small">Learners with pending reviews, low quiz marks or no activity yet</span>
+			<?php if ( ! $needs_att ) : ?>
+			<p class="st-small">Every enrolled learner is on track with no pending reviews.</p>
+			<?php else : ?>
+			<ul class="st-attention-list">
+			<?php foreach ( array_slice( $needs_att, 0, 6 ) as $na ) : ?>
+				<li class="st-attention-item<?php echo $na['urgent'] ? '' : ' is-mild'; ?>">
+					<div class="st-attention-item__text"><strong><?php echo esc_html( $na['name'] ); ?></strong><span><?php echo esc_html( $na['reason'] ); ?></span></div>
+					<a class="st-btn st-btn--small<?php echo $na['urgent'] ? '' : ' st-btn--light'; ?>" href="<?php echo esc_url( $na['href'] ); ?>"><?php echo esc_html( $na['cta'] ); ?></a>
+				</li>
+			<?php endforeach; ?>
+			</ul>
+			<?php endif; ?>
+		</div>
+
+		<div class="st-insight-card">
+			<h3>Recent activity</h3>
+			<span class="st-small">Latest assignment submissions recorded in Windhoek time</span>
+			<?php if ( ! $subs ) : ?>
+			<p class="st-small">No learner submissions recorded yet.</p>
+			<?php else : ?>
+			<ul class="st-feed-list">
+			<?php foreach ( array_slice( $subs, 0, 6 ) as $sub ) :
+				$au  = get_userdata( $sub->post_author );
+				$lid = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+			?>
+				<li class="st-feed-item">
+					<div><strong><?php echo esc_html( $au ? $au->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><span class="st-feed-item__meta"><?php echo esc_html( get_the_title( $lid ) ); ?></span></div>
+					<span class="st-feed-item__time"><?php echo esc_html( get_the_date( 'j M, H:i', $sub ) ); ?></span>
+				</li>
+			<?php endforeach; ?>
+			</ul>
+			<?php endif; ?>
+		</div>
+	</div>
+
+	<h3 class="st-table-title">Module breakdown</h3>
+	<div class="st-scroll"><table class="st-table"><thead><tr><th>Module</th><th>Completion rate</th><th>Average quiz score</th><th>Time spent per module</th><th>Assignment submissions</th></tr></thead><tbody>
+	<?php foreach ( $s['mod'] as $n => $m ) :
+		$mid = 0;
+		foreach ( $rep['modules'] as $rm ) { if ( (int) $rm['n'] === (int) $n ) { $mid = (int) $rm['id']; break; } }
+	?>
+		<tr>
+			<td><?php echo esc_html( $m['title'] ); ?></td>
+			<td><?php echo st_progress( $m['done_rate'], $m['title'] ); // phpcs:ignore ?> <?php echo (int) $m['done_rate']; ?>%</td>
+			<td><?php echo null === $m['avg_quiz'] ? 'No attempts yet' : (int) $m['avg_quiz'] . '%'; ?></td>
+			<td><?php echo (int) ( $mod_tot_mins[ (int) $n ] ?? 0 ); ?> min total (<?php echo (int) $m['avg_time']; ?> min avg)</td>
+			<td><?php echo (int) ( $mod_subs[ $mid ] ?? 0 ); ?> sent</td>
+		</tr>
+	<?php endforeach; ?>
+	</tbody></table></div>
+	<p class="st-small">Demo data: all learner records on this site are fictional demo accounts with seeded activity. Time is counted only while a lesson or quiz page is open and in use.</p>
+	</section>
+
+	<section id="st-learners"><h2>Learners</h2>
+	<div class="st-toolbar">
+		<div class="st-filter" hidden>
+			<label for="st-search">Find a learner</label>
+			<input id="st-search" type="search" placeholder="Name or business">
+			<label for="st-sort">Sort</label>
+			<select id="st-sort" class="st-sort-select">
+				<option value="progress-desc">Progress high to low</option>
+				<option value="progress-asc">Progress low to high</option>
+				<option value="name-asc">Name A to Z</option>
+				<option value="active-desc">Recently active</option>
+			</select>
+			<span role="status"></span>
+		</div>
+		<div class="st-chips" role="group" aria-label="Filter learners">
+			<button type="button" class="st-chip" data-filter="all" aria-pressed="true">All</button>
+			<button type="button" class="st-chip" data-filter="attention" aria-pressed="false">Needs attention</button>
+			<button type="button" class="st-chip" data-filter="progress" aria-pressed="false">In progress</button>
+			<button type="button" class="st-chip" data-filter="completed" aria-pressed="false">Completed</button>
+			<button type="button" class="st-chip" data-filter="not-started" aria-pressed="false">Not started</button>
+		</div>
+	</div>
+	<div class="st-scroll st-learners-table-wrap" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
+	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> time</th><?php endforeach; ?>
+	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> quiz</th><?php endforeach; ?>
+	<th>Assignments</th><th>Last active</th></tr></thead><tbody>
+	<?php foreach ( $rep['rows'] as $r ) :
+		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
+		$low_q = false;
+		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
+		$att_flag = ( $r['waiting'] > 0 || 0 === (int) $r['percent'] || $low_q ) ? '1' : '0';
+		$bucket   = $r['percent'] >= 100 ? 'completed' : ( 0 === (int) $r['percent'] ? 'not-started' : 'progress' );
+	?>
+		<tr data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
+		<td><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><br><span class="st-small"><?php echo esc_html( $biz ); ?></span></td>
+		<td><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></td>
+		<td><span class="st-bar"><span style="width:<?php echo (int) $r['percent']; ?>%"></span></span> <?php echo (int) $r['percent']; ?>%</td>
+		<?php foreach ( $rep['modules'] as $m ) : ?><td><?php echo (int) st_minutes( $r['time'][ $m['n'] ] ?? 0 ); ?> min</td><?php endforeach; ?>
+		<?php foreach ( $rep['modules'] as $m ) : $q = $r['quiz'][ $m['n'] ] ?? null; ?><td><?php echo null === $q ? '<span class="st-small">not yet</span>' : (int) $q . '%'; ?></td><?php endforeach; ?>
+		<td><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></td>
+		<td><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : '<span class="st-small">not yet</span>'; ?></td>
+		</tr>
+	<?php endforeach; ?>
+	</tbody></table></div>
+
+	<div class="st-learner-cards">
+	<?php foreach ( $rep['rows'] as $r ) :
+		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
+		$low_q = false;
+		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
+		$att_flag = ( $r['waiting'] > 0 || 0 === (int) $r['percent'] || $low_q ) ? '1' : '0';
+		$bucket   = $r['percent'] >= 100 ? 'completed' : ( 0 === (int) $r['percent'] ? 'not-started' : 'progress' );
+	?>
+		<article class="st-learner-card" data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
+			<div class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></div>
+			<?php if ( $biz ) : ?><div class="st-learner-card__biz"><?php echo esc_html( $biz ); ?></div><?php endif; ?>
+			<?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
+			<dl>
+				<dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
+				<dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
+				<dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
+			</dl>
+			<details><summary>Time and quiz per module</summary>
+			<ul class="st-learner-card__mods">
+			<?php foreach ( $rep['modules'] as $m ) :
+				$n = (int) $m['n'];
+				$qt = isset( $r['quiz'][ $n ] ) && null !== $r['quiz'][ $n ] ? (int) $r['quiz'][ $n ] . '%' : 'not yet';
+			?>
+				<li><strong>Module <?php echo $n; ?></strong> <?php echo (int) st_minutes( $r['time'][ $n ] ?? 0 ); ?> min, quiz <?php echo esc_html( $qt ); ?></li>
+			<?php endforeach; ?>
+			</ul></details>
+		</article>
+	<?php endforeach; ?>
+	</div>
+	<p class="st-small">All times are Windhoek time (<?php echo esc_html( st_tz_label() ); ?>), the same clock learners see on quiz results and in the spreadsheet export.</p>
+	<script>
+	(() => {
+		const section = document.getElementById('st-learners');
+		const filter = section.querySelector('.st-filter');
+		const search = filter.querySelector('input');
+		const sortSel = filter.querySelector('#st-sort');
+		const chips = Array.from(section.querySelectorAll('.st-chip'));
+		const tbody = section.querySelector('tbody');
+		const cardWrap = section.querySelector('.st-learner-cards');
+		const rows = Array.from(tbody.querySelectorAll('tr'));
+		const cards = Array.from(cardWrap.querySelectorAll('.st-learner-card'));
+		let activeChip = 'all';
+
+		function matches(el, q) {
+			if (q && !(el.dataset.search || '').includes(q)) return false;
+			if (activeChip === 'attention') return el.dataset.att === '1';
+			if (activeChip !== 'all') return el.dataset.bucket === activeChip;
+			return true;
+		}
+		function cmp(a, b, mode) {
+			if (mode === 'progress-asc') return (+a.dataset.pct) - (+b.dataset.pct);
+			if (mode === 'name-asc') return (a.dataset.name || '').localeCompare(b.dataset.name || '');
+			if (mode === 'active-desc') return (+b.dataset.last) - (+a.dataset.last);
+			return (+b.dataset.pct) - (+a.dataset.pct);
+		}
+		function update() {
+			const q = search.value.trim().toLowerCase();
+			const mode = sortSel.value;
+			rows.sort((a, b) => cmp(a, b, mode));
+			cards.sort((a, b) => cmp(a, b, mode));
+			let count = 0;
+			for (const r of rows) { r.hidden = !matches(r, q); if (!r.hidden) count++; tbody.appendChild(r); }
+			for (const c of cards) { c.hidden = !matches(c, q); cardWrap.appendChild(c); }
+			filter.querySelector('[role=status]').textContent = count ? count + ' of ' + rows.length + ' shown' : 'No matching learners';
+		}
+		filter.hidden = false;
+		search.addEventListener('input', update);
+		sortSel.addEventListener('change', update);
+		for (const ch of chips) {
+			ch.addEventListener('click', () => {
+				activeChip = ch.dataset.filter;
+				chips.forEach(x => x.setAttribute('aria-pressed', String(x === ch)));
+				update();
+			});
+		}
+		update();
+	})();
+	</script>
+	</section>
+
+	<section id="st-assignments"><h2>Assignments</h2>
+	<?php if ( ! $subs ) : ?><p>No submissions yet.</p><?php else : ?>
 	<h3 class="st-sub-heading">Waiting for review (<?php echo count( $waiting ); ?>)</h3>
 	<?php if ( ! $waiting ) : ?><p class="st-small">All submitted assignments have been marked.</p><?php else : ?>
 	<div class="st-subs">
