@@ -467,3 +467,19 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 @media (max-width:760px){.tutor-learning-area-footer:has(.st-lesson-done){padding-left:12px!important;padding-right:12px!important;}.tutor-learning-area-footer:has(.st-lesson-done)>a[style*=hidden]{display:none;}.st-lesson-done .tutor-mark-as-complete-button{width:100%;justify-content:center;}}
 .tutor-quiz-intro .tutor-learning-area-footer{padding:12px!important;box-sizing:border-box;gap:8px;}
 .st-staff .st-tabs a{min-width:44px;box-sizing:border-box;}
+
+/* Course page on a phone: progress first, then the modules, then what the course is about. */
+.tutor-single-course-sidebar .tutor-icon-purchase-mark{display:none;}
+@media (max-width:760px){
+  .tutor-course-details-page main.tutor-col-xl-8,.tutor-course-details-page aside.tutor-col-xl-4,.tutor-course-details-page .tutor-single-course-sidebar,.tutor-course-details-page .tutor-course-details-tab,.tutor-course-details-page .tutor-course-details-tab .tutor-tab,.tutor-course-details-page .tutor-tab-item.is-active{display:contents!important;}
+  .tutor-course-details-page .tutor-sidebar-card{order:1;}
+  .tutor-course-details-page .tutor-tab-item>div:has(>.tutor-course-content-title){order:2;margin-top:28px!important;}
+  .tutor-course-details-page .tutor-course-thumbnail{order:3;margin-top:32px;}
+  .tutor-course-details-page .tutor-tab-item>.tutor-course-details-content{order:4;margin-top:24px;}
+  .tutor-course-details-page .tutor-tab-item>.tutor-btn-show-more{order:5;align-self:flex-start;margin-top:12px!important;}
+  .tutor-course-details-page .tutor-tab-item>.tutor-course-details-widget{order:6;}
+  .tutor-course-details-page .tutor-single-course-sidebar-more{order:7;}
+  .tutor-course-details-page .tutor-course-details-instructors{display:none;}
+}
+.tutor-course-details-page .tutor-accordion-item-header{display:flex!important;align-items:center;width:100%!important;box-sizing:border-box;}
+@media (max-width:760px){.tutor-course-details-page .tutor-accordion-item-header{font-size:17px!important;line-height:1.35!important;}}
