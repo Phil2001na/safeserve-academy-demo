@@ -252,3 +252,9 @@ add_action( 'wp_footer', function () {
     </script>
     <?php
 } );
+
+// Staff who open the home page are already logged in: point them to their own work.
+add_filter( 'the_content', function ( $html ) {
+    if ( ! is_front_page() || ! current_user_can( 'st_view_reports' ) || current_user_can( 'manage_options' ) ) return $html;
+    return preg_replace( array( '~<a class="st-btn" href="[^"]*">Start course.*?</a>~s', '~(<a class="st-btn st-btn--ghost" href=")[^"]*(">)Log in</a>~' ), array( '<a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area &nbsp; &#8594;</a>', '${1}' . esc_url( get_permalink( st_course_id() ) ) . '${2}See the course</a>' ), $html );
+}, 100 );

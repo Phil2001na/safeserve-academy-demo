@@ -442,7 +442,7 @@ function st_submissions( $args = array() ) {
 
 /**
  * Assessment result of one submission, kept apart from activity progress.
- * key: awaiting (submitted, not marked yet), passed, resubmit (marked below the pass mark) or marked (no pass mark set).
+ * key: awaiting (submitted, not marked yet), replaced (the learner sent a newer version before this was marked), passed, resubmit (marked below the pass mark) or marked (no pass mark set).
  */
 function st_assessment( $sub ) {
 	$lid   = (int) get_post_meta( $sub->ID, '_st_lesson', true );
@@ -450,7 +450,12 @@ function st_assessment( $sub ) {
 	$total = $total ? $total : 10;
 	$pass  = (int) get_post_meta( $lid, '_st_pass_marks', true );
 	$out   = array( 'key' => 'awaiting', 'label' => 'Awaiting review', 'marks' => null, 'total' => $total, 'pass' => $pass );
-	if ( 'graded' === get_post_meta( $sub->ID, '_st_status', true ) ) {
+	$status = get_post_meta( $sub->ID, '_st_status', true );
+	if ( 'replaced' === $status ) {
+		$out['key']   = 'replaced';
+		$out['label'] = 'Replaced by a newer version';
+	}
+	if ( 'graded' === $status ) {
 		$out['marks'] = (int) get_post_meta( $sub->ID, '_st_marks', true );
 		if ( ! $pass ) {
 			$out['key']   = 'marked';
@@ -590,7 +595,11 @@ add_shortcode(
 		}
 		if ( isset( $_GET['st_submitted'] ) ) {
 			$sent = max( 1, absint( $_GET['st_submitted'] ) );
-			echo '<p class="st-ok" role="status">Submitted. ' . esc_html( 1 === $sent ? 'Your file was uploaded' : 'Your ' . $sent . ' files were uploaded' ) . ' and are now awaiting review.</p>';
+			echo '<p class="st-ok" role="status">Submitted. ' . esc_html( 1 === $sent ? 'Your file was uploaded and is' : 'Your ' . $sent . ' files were uploaded and are' ) . ' now awaiting review.</p>';
+			$next = st_next_step( st_progress_of( get_current_user_id() ) );
+			if ( $next ) {
+				echo '<p><a class="st-btn" href="' . esc_url( st_step_url( $next ) ) . '">Go on: ' . esc_html( st_step_name( $next ) ) . '</a></p>';
+			}
 		}
 		if ( isset( $_GET['st_error'] ) ) {
 			echo '<p class="st-err" role="alert">' . esc_html( sanitize_text_field( wp_unslash( $_GET['st_error'] ) ) ) . '</p>';
@@ -611,16 +620,22 @@ add_shortcode(
 				}
 				echo '</li>';
 			}
-			echo '</ul><p>You can upload an improved version at any time.</p>';
+			echo '</ul><p>' . ( 'awaiting' === $latest['key'] ? 'Forgot a photo? Send your work again and staff will mark only the newest version.' : 'You can upload an improved version at any time.' ) . '</p>';
 		}
 		$max = size_format( st_max_upload() );
+		// Nothing to do here at the moment: keep the form out of the way until the learner asks for it.
+		$fold = $mine && 'resubmit' !== $latest['key'];
+		if ( $fold ) {
+			echo '<details class="st-again"' . ( isset( $_GET['st_error'] ) ? ' open' : '' ) . '><summary>' . ( 'awaiting' === $latest['key'] ? 'Send it again' : 'Send an improved version' ) . '</summary>';
+		}
 		?>
 		<form class="st-upload" method="post" enctype="multipart/form-data" data-max="<?php echo (int) st_max_upload(); ?>" data-count="<?php echo (int) st_max_files(); ?>" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="st_submit">
 			<input type="hidden" name="lesson" value="<?php echo esc_attr( $lesson_id ); ?>">
 			<?php wp_nonce_field( 'st_submit_' . $lesson_id, 'st_nonce' ); ?>
-			<p><label for="st-file"><strong>Your photos or file</strong> (choose several photos at once, or one PDF or Word document; up to <?php echo (int) st_max_files(); ?> files, <?php echo esc_html( $max ); ?> each)</label><br>
+			<p><label for="st-file"><strong>Your photos or file</strong> (up to <?php echo (int) st_max_files(); ?> photos, or a PDF or Word document, <?php echo esc_html( $max ); ?> each)</label><br>
 			<input id="st-file" type="file" name="st_files[]" accept="image/*,.jpg,.jpeg,.png,.pdf,.docx" multiple required></p>
+			<p class="st-pick" hidden><label class="st-btn st-btn--light" for="st-file">Take or choose photos</label></p>
 			<p class="st-small st-upload-status" role="status" aria-live="polite"></p>
 			<ul class="st-previews" aria-label="Files ready to upload"></ul>
 			<p><label for="st-note"><strong>Short note</strong> (optional)</label><br>
@@ -639,6 +654,9 @@ add_shortcode(
 			if (!window.DataTransfer || !HTMLCanvasElement.prototype.toBlob) return;
 			const LONG_EDGE = 1600, QUALITY = 0.8, MAX_BYTES = +form.dataset.max, MAX_FILES = +form.dataset.count;
 			let items = [];
+			// One clear button instead of the browser's own "Choose files, no file chosen".
+			const pick = form.querySelector('.st-pick');
+			pick.hidden = false; input.classList.add('st-file-quiet');
 			const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 			async function decode(file) {
 				try { return await createImageBitmap(file); } catch (e) {
@@ -681,6 +699,7 @@ add_shortcode(
 					li.append(text, remove);
 					list.append(li);
 				});
+				pick.firstChild.textContent = items.length ? 'Add more photos' : 'Take or choose photos';
 				status.textContent = problem || (items.length ? items.length + (items.length === 1 ? ' file' : ' files') + ' ready, ' + size(total) + ' in total.' : '');
 				button.disabled = !!problem;
 			}
@@ -704,7 +723,7 @@ add_shortcode(
 		})();
 		</script>
 		<?php
-		echo '</div>';
+		echo $fold ? '</details></div>' : '</div>';
 		return ob_get_clean();
 	}
 );
@@ -780,7 +799,8 @@ add_action(
 				'post_title'  => $user->display_name . ' | ' . get_the_title( $lesson_id ),
 			)
 		);
-		$atts = array();
+		$older = st_submissions( array( 'user' => $user->ID, 'lesson' => $lesson_id ) );
+		$atts  = array();
 		foreach ( $files as $f ) {
 			$_FILES['st_one'] = $f;
 			$att              = media_handle_upload( 'st_one', $sub, array(), array( 'test_form' => false, 'mimes' => st_allowed_mimes() ) );
@@ -799,6 +819,12 @@ add_action(
 		update_post_meta( $sub, '_st_files', $atts );
 		update_post_meta( $sub, '_st_note', sanitize_textarea_field( wp_unslash( $_POST['st_note'] ?? '' ) ) );
 		update_post_meta( $sub, '_st_status', 'submitted' );
+		// Staff mark only the newest version, not every try.
+		foreach ( $older as $old ) {
+			if ( 'submitted' === get_post_meta( $old->ID, '_st_status', true ) ) {
+				update_post_meta( $old->ID, '_st_status', 'replaced' );
+			}
+		}
 		update_user_meta( $user->ID, '_st_last_seen', time() );
 		// Sending work does not complete the assignment. It counts once staff mark it at or above the pass mark.
 		st_sync_learner( $user->ID );
@@ -971,9 +997,10 @@ function st_report() {
 		}
 		foreach ( st_submissions( array( 'user' => $uid ) ) as $s ) {
 			++$r['sub'];
-			if ( 'graded' === get_post_meta( $s->ID, '_st_status', true ) ) {
+			$status = get_post_meta( $s->ID, '_st_status', true );
+			if ( 'graded' === $status ) {
 				++$r['graded'];
-			} else {
+			} elseif ( 'replaced' !== $status ) {
 				++$r['waiting'];
 				$r['to_mark'] = $s->ID;
 			}
@@ -1444,7 +1471,7 @@ function st_render_staff_area() {
 		$lid = (int) get_post_meta( $sub->ID, '_st_lesson', true );
 		$tid = st_topic_of( $lid );
 		$mod_subs[ $tid ] = ( $mod_subs[ $tid ] ?? 0 ) + 1;
-		if ( 'graded' === get_post_meta( $sub->ID, '_st_status', true ) ) {
+		if ( 'submitted' !== get_post_meta( $sub->ID, '_st_status', true ) ) {
 			$graded[] = $sub;
 		} else {
 			$waiting[] = $sub;
@@ -1806,3 +1833,6 @@ add_action(
 		}
 	}
 );
+
+// Lessons stay light like the rest of the site. A phone in dark mode otherwise jumps between white and black pages, and light reads better outdoors.
+add_filter( 'language_attributes', function ( $a ) { return str_replace( 'data-tutor-theme="system"', 'data-tutor-theme="light"', $a ); }, 9999 );
