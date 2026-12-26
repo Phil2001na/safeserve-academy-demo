@@ -48,3 +48,7 @@ The demo opens in administrator preview. Use **Demo guide** to try an enrolled a
 The workspace in `mu-plugin/learning.php` reads the signed-in learner's records. Each lesson completion, submitted quiz attempt and assignment submission counts as one activity. This activity count is separate from passing a quiz, receiving feedback or earning course completion. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
 
 To rebuild, install Pillow in your Python environment and run `python build/build_blueprint.py local`. Both blueprints embed the two PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
+
+## Branch preview note (brand-polish)
+
+On this branch, blueprint.json points media URLs at /brand-polish/ so the branch Playground preview loads cleanly. Before merging brand-polish into main, switch those URLs back to /main/ so the shared client link keeps working.

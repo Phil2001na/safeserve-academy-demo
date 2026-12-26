@@ -207,25 +207,96 @@ add_filter( 'show_admin_bar', function ( $show ) { return current_user_can( 'man
 remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
 remove_action( 'wp_print_styles', 'print_emoji_styles' );
 
-// Pages that use no Tutor LMS features skip Tutor's scripts and styles.
+// Remove Google Fonts (Inter) and unused heavy assets for slow 3G connections.
 add_action(
 	'wp_enqueue_scripts',
 	function () {
-		if ( ! ( is_front_page() || is_page( array( 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) ) {
-			return;
-		}
-		foreach ( wp_scripts()->queue as $h ) {
-			if ( 0 === strpos( $h, 'tutor' ) ) {
-				wp_dequeue_script( $h );
-			}
-		}
+		wp_dequeue_style( 'tutor-google-fonts' );
+		wp_deregister_style( 'tutor-google-fonts' );
+		wp_register_style( 'tutor-google-fonts', false, array(), null );
 		foreach ( wp_styles()->queue as $h ) {
-			if ( 0 === strpos( $h, 'tutor' ) ) {
+			$src = isset( wp_styles()->registered[ $h ] ) ? (string) wp_styles()->registered[ $h ]->src : '';
+			if ( false !== stripos( $src, 'fonts.googleapis.com' ) ) {
 				wp_dequeue_style( $h );
+				wp_deregister_style( $h );
 			}
+		}
+		wp_dequeue_style( 'tutor-plyr' );
+		wp_deregister_style( 'tutor-plyr' );
+		wp_dequeue_script( 'tutor-plyr' );
+		wp_deregister_script( 'tutor-plyr' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_dequeue_style( 'dashicons' );
+		}
+		if ( is_singular( 'courses' ) ) {
+			foreach ( array( 'editor', 'quicktags', 'wp-tinymce', 'editor-buttons', 'wplink' ) as $eh ) {
+				wp_dequeue_script( $eh );
+				wp_dequeue_style( $eh );
+			}
+		}
+		if ( is_front_page() || is_page( array( 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) {
+			foreach ( wp_scripts()->queue as $h ) {
+				if ( 0 === strpos( $h, 'tutor' ) || 0 === strpos( $h, 'jquery-ui' ) ) {
+					wp_dequeue_script( $h );
+				}
+			}
+			foreach ( wp_styles()->queue as $h ) {
+				if ( 0 === strpos( $h, 'tutor' ) ) {
+					wp_dequeue_style( $h );
+				}
+			}
+			wp_dequeue_style( 'wp-block-library' );
+			wp_dequeue_style( 'classic-theme-styles' );
 		}
 	},
 	9999
+);
+add_filter(
+	'style_loader_tag',
+	function ( $html, $handle, $href ) {
+		if ( false !== stripos( (string) $href, 'fonts.googleapis.com' ) || false !== stripos( (string) $html, 'fonts.googleapis.com' ) ) {
+			return '';
+		}
+		return $html;
+	},
+	9999,
+	3
+);
+add_filter(
+	'wp_resource_hints',
+	function ( $urls ) {
+		return array_values(
+			array_filter(
+				(array) $urls,
+				function ( $u ) {
+					$s = is_array( $u ) ? ( $u['href'] ?? '' ) : (string) $u;
+					return false === stripos( $s, 'fonts.googleapis.com' ) && false === stripos( $s, 'fonts.gstatic.com' );
+				}
+			)
+		);
+	},
+	9999
+);
+add_action(
+	'wp_default_scripts',
+	function ( $scripts ) {
+		if ( is_admin() || empty( $scripts->registered['jquery'] ) ) {
+			return;
+		}
+		$scripts->registered['jquery']->deps = array_diff( $scripts->registered['jquery']->deps, array( 'jquery-migrate' ) );
+	}
+);
+add_filter(
+	'wp_get_attachment_image_attributes',
+	function ( $attr, $attachment ) {
+		if ( isset( $attr['class'] ) && false !== strpos( $attr['class'], 'custom-logo' ) ) {
+			$attr['fetchpriority'] = 'high';
+			$attr['loading']       = 'eager';
+		}
+		return $attr;
+	},
+	10,
+	2
 );
 
 /*
@@ -1054,7 +1125,49 @@ add_action(
 	}
 );
 
-/** Charts for the staff overview, drawn from st_report() figures only. */
+/** CSS conic-gradient donut (no JS). */
+function st_donut( $pct, $caption ) {
+	$pct = max( 0, min( 100, (int) round( (float) $pct ) ) );
+	return '<div class="st-donut" style="--p:' . $pct . '" role="img" aria-label="' . esc_attr( $caption . ' ' . $pct . '%' ) . '"><span class="st-donut__n">' . $pct . '%</span></div>';
+}
+
+/** Accessible progress meter bar. */
+function st_progress( $pct, $label = '' ) {
+	$pct = max( 0, min( 100, (int) round( (float) $pct ) ) );
+	return '<span class="st-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . $pct . '" aria-label="' . esc_attr( $label ) . '"><span style="width:' . $pct . '%"></span></span>';
+}
+
+/** Inline SVG bar chart (no JS) for average active minutes per module. */
+function st_svg_bars( $mods ) {
+	$values = array();
+	foreach ( $mods as $m ) {
+		$values[ 'Module ' . (int) $m['n'] ] = (int) $m['avg_time'];
+	}
+	if ( ! $values ) {
+		return '';
+	}
+	$max = max( 1, max( $values ) );
+	$n   = count( $values );
+	$w   = 320;
+	$h   = 148;
+	$gap = 16;
+	$bw  = ( $w - $gap * ( $n + 1 ) ) / $n;
+	$i   = 0;
+	$svg = '';
+	foreach ( $values as $label => $v ) {
+		$bh   = max( 4, round( ( $h - 46 ) * $v / $max, 1 ) );
+		$x    = round( $gap + $i * ( $bw + $gap ), 1 );
+		$y    = round( $h - 24 - $bh, 1 );
+		$cx   = round( $x + $bw / 2, 1 );
+		$svg .= '<rect x="' . $x . '" y="' . $y . '" width="' . round( $bw, 1 ) . '" height="' . $bh . '" rx="6" fill="#5f9e4a"/>'
+			. '<text x="' . $cx . '" y="' . round( $y - 6, 1 ) . '" text-anchor="middle" font-size="12" font-weight="700" fill="#174a2b">' . (int) $v . ' min</text>'
+			. '<text x="' . $cx . '" y="' . ( $h - 6 ) . '" text-anchor="middle" font-size="11" fill="#3d4f43">' . esc_html( $label ) . '</text>';
+		$i++;
+	}
+	return '<svg class="st-svg-chart" viewBox="0 0 ' . $w . ' ' . $h . '" role="img" aria-label="Average active minutes per module">' . $svg . '</svg>';
+}
+
+/** Charts for the staff overview, drawn from st_report() figures only (CSS and inline SVG, no JS). */
 function st_staff_charts( $s ) {
 	$mods = (array) $s['mod'];
 	if ( ! $mods || ! $s['enrolled'] ) {
@@ -1063,7 +1176,17 @@ function st_staff_charts( $s ) {
 	$pct = function ( $v ) {
 		return max( 0, min( 100, (int) round( (float) $v ) ) );
 	};
-	$out = '<div class="st-charts">';
+	$comp_pct = $s['enrolled'] ? $pct( 100 * $s['completed'] / $s['enrolled'] ) : 0;
+	$avg_pct  = $pct( $s['avg'] );
+
+	$out  = '<div class="st-donuts">';
+	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $comp_pct, 'Course completion rate' )
+		. '<figcaption class="st-donut-meta"><h3>Course completion rate</h3><p>' . (int) $s['completed'] . ' of ' . (int) $s['enrolled'] . ' enrolled learners finished all four modules</p></figcaption></figure>';
+	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $avg_pct, 'Average learner progress' )
+		. '<figcaption class="st-donut-meta"><h3>Average learner progress</h3><p>Mean share of course activities completed across all ' . (int) $s['enrolled'] . ' learners</p></figcaption></figure>';
+	$out .= '</div>';
+
+	$out .= '<div class="st-charts">';
 
 	$out .= '<figure class="st-chart"><figcaption><h3>Module completion</h3><p>Share of the ' . (int) $s['enrolled'] . ' enrolled learners who finished each module</p></figcaption><ul class="st-hbars">';
 	foreach ( $mods as $m ) {
@@ -1083,14 +1206,7 @@ function st_staff_charts( $s ) {
 	}
 	$out .= '</ul>' . ( $pass_seen ? '<p class="st-chart__key"><i class="st-passkey"></i> Pass mark ' . (int) max( $pass_seen ) . '%</p>' : '' ) . '</figure>';
 
-	$times = array_map( 'intval', array_column( $mods, 'avg_time' ) );
-	$top   = max( 1, max( $times ) );
-	$out  .= '<figure class="st-chart"><figcaption><h3>Average time per learner</h3><p>Active minutes in each module, counted while a lesson or quiz is open and in use</p></figcaption><ul class="st-cols">';
-	foreach ( $mods as $m ) {
-		$t    = (int) $m['avg_time'];
-		$out .= '<li><span class="st-cols__val">' . $t . ' min</span><span class="st-cols__bar" aria-hidden="true"><span style="height:' . $pct( 100 * $t / $top ) . '%"></span></span><span class="st-cols__label">Module ' . (int) $m['n'] . '</span></li>';
-	}
-	$out .= '</ul></figure>';
+	$out .= '<figure class="st-chart"><figcaption><h3>Average time per learner</h3><p>Active minutes in each module, counted while a lesson or quiz is open</p></figcaption>' . st_svg_bars( $mods ) . '</figure>';
 
 	$bands = array( 'Not started', 'Under half', 'Half or more', 'Completed' );
 	$out  .= '<figure class="st-chart"><figcaption><h3>Learner progress</h3><p>How far each of the ' . (int) $s['enrolled'] . ' enrolled learners is through the course</p></figcaption>' . st_stack_chart( array_combine( $bands, $s['bands'] ), array( 'st-k0', 'st-k1', 'st-k2', 'st-k3' ), 'learner', 'learners' ) . '</figure>';
@@ -1144,10 +1260,10 @@ function st_render_staff_area() {
 	<?php if ( isset( $_GET['st_msg'] ) && 'graded' === $_GET['st_msg'] ) : ?><p class="st-ok" role="status">Mark saved. The learner sees it on the assignment page.</p><?php endif; ?>
 	<section id="st-overview"><h2>Overview</h2>
 	<div class="st-kpis">
-		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span>Learners enrolled</span></div>
-		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['avg']; ?>%</span><span>Average progress</span></div>
-		<div class="st-kpi"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span>Course completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?>)</span></div>
-		<div class="st-kpi"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><a href="#st-assignments">Assignments awaiting review →</a></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['enrolled']; ?></span><span class="st-kpi__l">Learners enrolled</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo (int) $s['avg']; ?>%</span><span class="st-kpi__l">Average progress</span></div>
+		<div class="st-kpi st-kpi--v2"><span class="st-kpi__n"><?php echo $s['enrolled'] ? (int) round( 100 * $s['completed'] / $s['enrolled'] ) : 0; ?>%</span><span class="st-kpi__l">Course completion rate (<?php echo (int) $s['completed']; ?> of <?php echo (int) $s['enrolled']; ?>)</span></div>
+		<a class="st-kpi st-kpi--v2<?php echo $s['waiting'] ? ' is-alert' : ''; ?>" href="#st-assignments"><span class="st-kpi__n"><?php echo (int) $s['waiting']; ?></span><span class="st-kpi__l">Assignments awaiting review</span></a>
 	</div>
 	<?php echo st_staff_charts( $s ); // phpcs:ignore ?>
 	<h3 class="st-table-title">Module figures</h3>
@@ -1165,7 +1281,7 @@ function st_render_staff_area() {
         <input id="st-search" type="search" placeholder="Name or business">
         <span role="status"></span>
     </div>
-    <div class="st-scroll" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
+    <div class="st-scroll st-learners-table-wrap" tabindex="0" role="region" aria-label="Learner results"><table class="st-table st-table--learners"><thead><tr><th>Learner</th><th>Enrolled</th><th>Progress</th>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> time</th><?php endforeach; ?>
 	<?php foreach ( $rep['modules'] as $m ) : ?><th>M<?php echo (int) $m['n']; ?> quiz</th><?php endforeach; ?>
 	<th>Assignments</th><th>Last active</th></tr></thead><tbody>
@@ -1181,18 +1297,48 @@ function st_render_staff_area() {
 	<?php endforeach; ?>
 	</tbody></table></div>
 	<p class="st-small">All times are <?php echo esc_html( st_tz_label() ); ?>, the same clock learners see on their quiz results and in the CSV export.</p>
-	<script>
+    <div class="st-learner-cards">
+    <?php foreach ( $rep['rows'] as $r ) :
+        $biz = get_user_meta( $r['user']->ID, '_st_business', true );
+        $search_txt = strtolower( $r['user']->display_name . ' ' . $biz );
+    ?>
+        <article class="st-learner-card" data-search="<?php echo esc_attr( $search_txt ); ?>">
+            <div class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></div>
+            <?php if ( $biz ) : ?><div class="st-learner-card__biz"><?php echo esc_html( $biz ); ?></div><?php endif; ?>
+            <?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
+            <dl>
+                <dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
+                <dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
+                <dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
+            </dl>
+            <details><summary>Time and quiz per module</summary>
+            <ul class="st-learner-card__mods">
+            <?php foreach ( $rep['modules'] as $m ) :
+                $n = (int) $m['n'];
+                $qt = isset( $r['quiz'][ $n ] ) && null !== $r['quiz'][ $n ] ? (int) $r['quiz'][ $n ] . '%' : 'not yet';
+            ?>
+                <li><strong>Module <?php echo $n; ?></strong> <?php echo (int) ( $r['time'][ $n ] ?? 0 ); ?> min, quiz <?php echo esc_html( $qt ); ?></li>
+            <?php endforeach; ?>
+            </ul></details>
+        </article>
+    <?php endforeach; ?>
+    </div>
+    <script>
     (() => {
         const section = document.getElementById('st-learners');
         const filter = section.querySelector('.st-filter');
         const search = filter.querySelector('input');
         const rows = Array.from(section.querySelectorAll('tbody tr'));
+        const cards = Array.from(section.querySelectorAll('.st-learner-card'));
         function update() {
             const query = search.value.trim().toLowerCase();
             let count = 0;
             for (const row of rows) {
                 row.hidden = !row.cells[0].textContent.toLowerCase().includes(query);
                 if (!row.hidden) count++;
+            }
+            for (const card of cards) {
+                card.hidden = !(card.dataset.search || '').includes(query);
             }
             filter.querySelector('[role=status]').textContent = count ? count + ' of ' + rows.length + ' shown' : 'No matching learners';
         }
@@ -1204,18 +1350,30 @@ function st_render_staff_area() {
     </section>
 
 	<section id="st-assignments"><h2>Assignments</h2>
-	<?php $subs = st_submissions(); if ( ! $subs ) : ?><p>No submissions yet.</p><?php endif; ?>
+	<?php
+	$subs    = st_submissions();
+	$waiting = array();
+	$graded  = array();
+	foreach ( $subs as $sub ) {
+		if ( 'graded' === get_post_meta( $sub->ID, '_st_status', true ) ) {
+			$graded[] = $sub;
+		} else {
+			$waiting[] = $sub;
+		}
+	}
+	if ( ! $subs ) :
+	?><p>No submissions yet.</p><?php else : ?>
+	<h3 class="st-sub-heading">Waiting for review (<?php echo count( $waiting ); ?>)</h3>
+	<?php if ( ! $waiting ) : ?><p class="st-small">All submitted assignments have been marked.</p><?php else : ?>
 	<div class="st-subs">
-	<?php foreach ( $subs as $sub ) :
-		$lid   = (int) get_post_meta( $sub->ID, '_st_lesson', true );
-		$file  = (int) get_post_meta( $sub->ID, '_st_file', true );
-		$total = (int) get_post_meta( $lid, '_st_total_marks', true );
-		$total = $total ? $total : 10;
-		$graded = 'graded' === get_post_meta( $sub->ID, '_st_status', true );
+	<?php foreach ( $waiting as $sub ) :
+		$lid    = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+		$total  = (int) get_post_meta( $lid, '_st_total_marks', true );
+		$total  = $total ? $total : 10;
 		$akey   = st_assessment( $sub )['key'];
 		$author = get_userdata( $sub->post_author );
 		?>
-		<article class="st-sub <?php echo $graded ? 'is-graded' : 'is-waiting'; ?> is-<?php echo esc_attr( $akey ); ?>">
+		<article class="st-sub is-waiting is-<?php echo esc_attr( $akey ); ?>">
 			<header><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><br>
 			<span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | Submitted <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></header>
 			<?php echo st_sub_files_html( $sub->ID ); // phpcs:ignore ?>
@@ -1226,12 +1384,44 @@ function st_render_staff_area() {
 				<?php wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce' ); ?>
 				<label>Marks (out of <?php echo (int) $total; ?>) <input type="number" name="marks" min="0" max="<?php echo (int) $total; ?>" value="<?php echo esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ); ?>" required></label>
 				<label>Feedback for the learner <textarea name="feedback" rows="2"><?php echo esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ); ?></textarea></label>
-				<button type="submit" class="st-btn st-btn--small"><?php echo $graded ? 'Update mark' : 'Save mark'; ?></button>
+				<button type="submit" class="st-btn st-btn--small">Save mark</button>
 			</form>
 			<?php endif; ?>
 		</article>
 	<?php endforeach; ?>
 	</div>
+	<?php endif; ?>
+
+	<?php if ( $graded ) : ?>
+	<h3 class="st-sub-heading">Graded (<?php echo count( $graded ); ?>)</h3>
+	<div class="st-subs">
+	<?php foreach ( $graded as $sub ) :
+		$lid    = (int) get_post_meta( $sub->ID, '_st_lesson', true );
+		$total  = (int) get_post_meta( $lid, '_st_total_marks', true );
+		$total  = $total ? $total : 10;
+		$akey   = st_assessment( $sub )['key'];
+		$author = get_userdata( $sub->post_author );
+		?>
+		<details class="st-sub is-graded is-<?php echo esc_attr( $akey ); ?>">
+			<summary><span><strong><?php echo esc_html( $author ? $author->display_name : 'Learner' ); ?></strong> <?php echo st_status_badge( $sub ); // phpcs:ignore ?><br><span class="st-small"><?php echo esc_html( get_the_title( $lid ) ); ?> | Submitted <?php echo esc_html( get_the_date( 'j M Y H:i', $sub ) ); ?></span></span></summary>
+			<div class="st-sub__body">
+			<?php echo st_sub_files_html( $sub->ID ); // phpcs:ignore ?>
+			<?php $note = get_post_meta( $sub->ID, '_st_note', true ); if ( $note ) : ?><p class="st-note">&#8220;<?php echo esc_html( $note ); ?>&#8221;</p><?php endif; ?>
+			<?php if ( current_user_can( 'st_grade_assignments' ) ) : ?>
+			<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="st-grade">
+				<input type="hidden" name="action" value="st_grade"><input type="hidden" name="sub" value="<?php echo (int) $sub->ID; ?>">
+				<?php wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce' ); ?>
+				<label>Marks (out of <?php echo (int) $total; ?>) <input type="number" name="marks" min="0" max="<?php echo (int) $total; ?>" value="<?php echo esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ); ?>" required></label>
+				<label>Feedback for the learner <textarea name="feedback" rows="2"><?php echo esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ); ?></textarea></label>
+				<button type="submit" class="st-btn st-btn--small">Update mark</button>
+			</form>
+			<?php endif; ?>
+			</div>
+		</details>
+	<?php endforeach; ?>
+	</div>
+	<?php endif; ?>
+	<?php endif; ?>
 	</section>
 
 	<section id="st-enrol"><h2>Enrol learners</h2>
