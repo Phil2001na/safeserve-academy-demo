@@ -197,6 +197,9 @@ function st_light_dir() {
 		$dir = array( 'path' => $up['basedir'] . '/st-light/', 'url' => set_url_scheme( $up['baseurl'] ) . '/st-light/' );
 		if ( ! empty( $up['error'] ) || ( ! is_dir( $dir['path'] ) && ! wp_mkdir_p( $dir['path'] ) ) ) {
 			$dir = false;
+		} elseif ( ! file_exists( $dir['path'] . '.htaccess' ) ) {
+			// On Apache hosts: send these files compressed, and let phones keep them. A changed file gets a new name.
+			file_put_contents( $dir['path'] . '.htaccess', "<IfModule mod_deflate.c>\nAddOutputFilterByType DEFLATE text/css application/javascript text/javascript\n</IfModule>\n<IfModule mod_headers.c>\nHeader set Cache-Control \"public, max-age=31536000, immutable\"\n</IfModule>\n" ); // phpcs:ignore
 		}
 	}
 	return $dir;

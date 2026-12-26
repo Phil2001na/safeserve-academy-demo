@@ -79,6 +79,20 @@ Made for a phone first. The overview starts with who needs attention, and each l
 * An assignment is sent without leaving the page. If the signal drops, the photos and note stay, the page says so, and it sends again by itself when the phone is back online. Work that arrives twice is kept once.
 * Quiz answers and a half-written note are kept on the phone until they are sent, so a refresh does not lose them.
 
+## On the live host
+
+The demo server sends every file uncompressed and does not let the phone keep any of them. A normal host does better, so ask for two things: **gzip or Brotli compression** and **browser caching** for `wp-content` and `wp-includes`. Apache hosts get both for the small files automatically (`uploads/st-light/.htaccess`); nginx needs them in its settings.
+
+Measured as a learner on slow 3G (400 kbit/s, 400 ms), in the demo and through a stand-in for a normal host:
+
+| Page | Demo | Normal host |
+|---|---|---|
+| First lesson | 471 KB, text after 8.4 s | 131 KB, text after 2.9 s |
+| Its quiz | 440 KB, 7.2 s | 27 KB, 2.5 s |
+| Its assignment | 466 KB, 7.5 s | 38 KB, 2.8 s |
+| Next lesson | 472 KB, 8.1 s | 26 KB, 1.9 s |
+| My learning again | 124 KB, 4.5 s | 6 KB, 1.6 s |
+
 ## Staff training videos
 
 `build/record.mjs` records them from a fresh local demo and `build/render_staff_videos.py` adds the captions (the first lines of each file say how). Record again after a change to the staff area. Video 2 (Add or update a lesson) was not recorded again because that screen did not change.

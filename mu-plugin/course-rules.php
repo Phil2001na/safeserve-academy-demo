@@ -134,6 +134,31 @@ function st_sync_learner( $uid ) {
 	return $p;
 }
 
+/** What to open after a lesson: the first unfinished thing in the same module, or else the learner's next step. */
+function st_after_lesson( $uid, $lesson_id ) {
+	$p    = st_progress_of( $uid );
+	$here = $p['items'][ $lesson_id ]['module'] ?? 0;
+	foreach ( $p['items'] as $it ) {
+		if ( $it['module'] === $here && $it['id'] !== $lesson_id && in_array( $it['state'], array( 'todo', 'failed', 'resubmit' ), true ) ) {
+			return $it;
+		}
+	}
+	return st_next_step( $p );
+}
+add_action(
+	'tutor_lesson_completed_after',
+	function ( $lesson_id, $uid ) {
+		if ( 'tutor_complete_lesson' !== ( $_POST['tutor_action'] ?? '' ) || wp_doing_ajax() || headers_sent() ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		$next = st_after_lesson( $uid, (int) $lesson_id );
+		wp_safe_redirect( $next ? st_step_url( $next ) : home_url( '/' ) );
+		exit;
+	},
+	999,
+	2
+);
+
 // "Mark as Complete" stays on lessons. An assignment is completed by staff marking it, never by a button.
 add_filter(
 	'tutor_validate_lesson_complete',
@@ -147,7 +172,13 @@ add_filter(
 	'tutor_learning_area_lesson_mark_as_complete',
 	function ( $html ) {
 		if ( ! get_post_meta( get_the_ID(), '_st_assignment', true ) ) {
-			return $html;
+			// One button that finishes the lesson and opens what comes next. "Next" beside it left lessons uncounted.
+			$next = st_after_lesson( get_current_user_id(), get_the_ID() );
+			return str_replace(
+				array( 'class="tutor-mb-none"', '>' . "\n" . '					Mark as Complete' ),
+				array( 'class="tutor-mb-none' . ( false === strpos( $html, 'disabled' ) ? ' st-lesson-done' : '' ) . '"', '>' . "\n" . '					' . ( $next && 'quizzes' === $next['type'] ? 'Done, go to the quiz' : 'Done, go on' ) ),
+				$html
+			);
 		}
 		$it = st_progress_of( get_current_user_id() )['items'][ get_the_ID() ] ?? null;
 		if ( ! $it ) {
@@ -312,6 +343,9 @@ add_filter(
 		$account = home_url( '/?learning=account' );
 		$last    = null;
 		foreach ( $items as $item ) {
+			if ( 'My learning' === $item->title && ( ! is_user_logged_in() || ( current_user_can( 'st_view_reports' ) && ! current_user_can( 'manage_options' ) ) ) ) {
+				$item->title = 'Home'; // Only learners have a My learning.
+			}
 			if ( untrailingslashit( $item->url ) === untrailingslashit( $account ) ) {
 				if ( is_user_logged_in() ) {
 					$last          = clone $item;
