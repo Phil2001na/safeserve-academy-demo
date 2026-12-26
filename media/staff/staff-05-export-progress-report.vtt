@@ -1,25 +1,33 @@
 WEBVTT
 
 1
-00:00:00.200 --> 00:00:03.700
-Staff training video 5 of 5: Export the progress report
+00:00:00.200 --> 00:00:03.400
+Staff training video 5 of 5: Follow progress
 
 2
-00:00:05.901 --> 00:00:13.099
-Staff area opens on the Overview: learners enrolled, average progress, completion rate and assignments awaiting review.
+00:00:06.017 --> 00:00:11.314
+Learners shows how far everyone is. Those who need attention come first.
 
 3
-00:00:13.099 --> 00:00:20.603
-Learners shows progress, time spent per module and the best quiz score for each learner.
+00:00:11.314 --> 00:00:17.292
+Open a learner to see each module.
 
 4
-00:00:20.603 --> 00:00:26.003
-Under Exports, click Download progress report (CSV).
+00:00:17.292 --> 00:00:20.896
+You can remind them on WhatsApp, with the message ready to send.
 
 5
-00:00:26.003 --> 00:00:30.826
-Download course materials (ZIP) gives a full copy of the lessons, quizzes, worksheets and videos.
+00:00:20.896 --> 00:00:32.232
+When someone has passed everything, open their name and tap Confirm completion.
 
 6
-00:00:30.826 --> 00:00:36.332
-The file opens in Excel, Google Sheets or LibreOffice, with one row per learner.
+00:00:32.232 --> 00:00:36.036
+The learner can now open, print and share a completion record.
+
+7
+00:00:36.036 --> 00:00:43.300
+Under Reports, download the progress report. It opens in Excel or Google Sheets.
+
+8
+00:00:43.300 --> 00:00:47.929
+Course materials gives you a full copy of the lessons, quizzes, worksheets and videos.

@@ -79,6 +79,10 @@ Made for a phone first. The overview starts with who needs attention, and each l
 * An assignment is sent without leaving the page. If the signal drops, the photos and note stay, the page says so, and it sends again by itself when the phone is back online. Work that arrives twice is kept once.
 * Quiz answers and a half-written note are kept on the phone until they are sent, so a refresh does not lose them.
 
+## Staff training videos
+
+`build/record.mjs` records them from a fresh local demo and `build/render_staff_videos.py` adds the captions (the first lines of each file say how). Record again after a change to the staff area. Video 2 (Add or update a lesson) was not recorded again because that screen did not change.
+
 ## Lighter pages
 
 `mu-plugin/lighter-pages.php` makes the learner and staff pages smaller without changing any Tutor LMS or Astra file:

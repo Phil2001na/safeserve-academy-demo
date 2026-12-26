@@ -1627,6 +1627,10 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 .st-again>summary::-webkit-details-marker{display:none;}
 .st-again>summary::after{content:"+";font-size:1.3rem;}.st-again[open]>summary::after{content:"\\2212";}
 @media (max-width:760px){.st-table--brief :is(th,td){min-width:0!important;width:auto!important;}}
+
+/* Staff videos recorded on a phone are upright. */
+.st-training video{width:100%;max-height:78vh;background:#174a2b;}
+.st-training{align-items:start;}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );
@@ -1734,11 +1738,11 @@ $ss_staff = wp_insert_user( array( 'user_login' => 'staff', 'user_pass' => 'Safe
 update_option(
 	'safetrade_staff_videos',
 	array(
-		array( 'slug' => 'staff-01-enrol-learners', 'title' => 'Enrol learners', 'desc' => 'Add a learner from a participating business and share their login.' ),
+		array( 'slug' => 'staff-01-enrol-learners', 'title' => 'Enrol learners', 'desc' => 'Add a learner and send them their login.' ),
 		array( 'slug' => 'staff-02-update-a-lesson', 'title' => 'Add or update a lesson', 'desc' => 'Open the course builder, edit a lesson and add a video and worksheet.' ),
 		array( 'slug' => 'staff-03-set-up-a-quiz', 'title' => 'Set up a quiz', 'desc' => 'Add a quiz to a module, write questions and set the pass mark.' ),
-		array( 'slug' => 'staff-04-review-assignments', 'title' => 'Review assignments', 'desc' => 'Open a learner&#8217;s upload, give a mark and leave feedback.' ),
-		array( 'slug' => 'staff-05-export-progress-report', 'title' => 'Export the progress report', 'desc' => 'Read the dashboard and download the spreadsheet.' ),
+		array( 'slug' => 'staff-04-review-assignments', 'title' => 'Review assignments', 'desc' => 'Look at the photos, give a mark and leave feedback.' ),
+		array( 'slug' => 'staff-05-export-progress-report', 'title' => 'Follow progress', 'desc' => 'See who needs help, confirm finished learners and download the report.' ),
 	)
 );
 
