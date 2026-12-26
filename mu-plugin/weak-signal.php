@@ -151,3 +151,18 @@ add_action(
 	},
 	1
 );
+
+/*
+ * Starting and sending a quiz happens in the background, and Tutor answers with "go to the quiz page". The phone then
+ * downloads that whole page, throws it away and loads it again. Answer with a short yes instead.
+ */
+add_filter(
+	'wp_redirect',
+	function ( $to ) {
+		if ( 'empty' === ( $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '' ) && false !== strpos( (string) ( $_POST['tutor_action'] ?? '' ), 'quiz' ) && ! headers_sent() ) { // phpcs:ignore
+			wp_send_json( array( 'success' => true ) );
+		}
+		return $to;
+	},
+	PHP_INT_MAX
+);
