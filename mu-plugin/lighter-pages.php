@@ -421,6 +421,42 @@ function st_css_keep( $css, $have ) {
 	return $out;
 }
 
+/**
+ * The same rule often comes in more than one of Tutor's files. Where a rule is repeated word for word the last copy
+ * decides, so the earlier copies can go. Neighbouring rules for the same selector become one.
+ */
+function st_css_once( $css ) {
+	$rules = st_css_split( $css );
+	$last  = array();
+	foreach ( $rules as $i => $r ) {
+		$last[ $r[0] . '{' . $r[1] ] = $i;
+	}
+	$out  = '';
+	$prev = null;
+	foreach ( $rules as $i => $r ) {
+		list( $head, $body ) = $r;
+		$at = '@' === ( $head[0] ?? '' );
+		if ( null === $body ) {
+			$out .= $head . ';';
+			$prev = null;
+			continue;
+		}
+		if ( $last[ $head . '{' . $body ] !== $i && 0 !== strpos( $head, '@layer' ) ) {
+			continue;
+		}
+		if ( preg_match( '/^@(media|supports)\b/', $head ) ) {
+			$body = st_css_once( $body );
+		}
+		if ( ! $at && $head === $prev ) {
+			$out = rtrim( substr( $out, 0, -1 ), ';' ) . ';' . $body . '}';
+			continue;
+		}
+		$out .= $head . '{' . $body . '}';
+		$prev = $at ? null : $head;
+	}
+	return $out;
+}
+
 /** Drop custom properties, animations and fonts that nothing left in the CSS or on the page refers to. */
 function st_css_sweep( $css, $page ) {
 	// Tutor repeats a list of fallback fonts in every rule. Not needed where the site sets a complete list in the variable.
@@ -633,7 +669,7 @@ function st_light_html( $html ) {
 	$name = 'page-' . substr( md5( $source . implode( ',', array_keys( $have ) ) ), 0, 16 ) . '.css';
 	if ( ! is_file( $dir['path'] . $name ) ) {
 		$css = st_light_icon_faces( st_css_sweep( st_css_keep( null === $css ? $load() : $css, $have ), $have ) );
-		$css = st_light_follow_phone( (string) $css );
+		$css = st_light_follow_phone( st_css_once( (string) $css ) );
 		if ( strlen( (string) $css ) < 2000 || ! st_light_write( $name, $css ) ) {
 			return $html;
 		}
@@ -652,7 +688,22 @@ function st_light_html( $html ) {
 		},
 		$head
 	);
-	return is_string( $head ) ? $head . $rest : $html;
+	if ( ! is_string( $head ) ) {
+		return $html;
+	}
+	// The site CSS hides Tutor's large picture on the quiz page, so there is no need to send it.
+	$rest = preg_replace( '#(<div class="tutor-quiz-intro-icon">).*?</svg>#s', '$1', $rest ) ?? $rest;
+	// Leave out the indentation of the HTML, except where spaces count.
+	$parts = preg_split( '#(<(script|style|pre|textarea)\b.*?</\2>)#s', $rest, -1, PREG_SPLIT_DELIM_CAPTURE );
+	if ( is_array( $parts ) ) {
+		$rest = '';
+		foreach ( $parts as $i => $part ) {
+			if ( 2 !== $i % 3 ) { // Every third piece is only the tag name.
+				$rest .= $i % 3 ? $part : preg_replace( '/\s*\n\s*/', "\n", $part );
+			}
+		}
+	}
+	return $head . $rest;
 }
 
 /**
