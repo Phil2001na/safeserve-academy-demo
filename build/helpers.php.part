@@ -119,7 +119,8 @@ function safetrade_quiz_option( $question_count, $passing_grade ) {
 			'enable_pagination'        => '0',
 			// Tutor LMS 3 key (retry mode allows several attempts).
 			'feedback_mode'            => 'retry',
-			'attempts_allowed'         => 3,
+			// 0 = no limit. A quiz has to be passed to finish the course, so a learner can never run out of tries.
+			'attempts_allowed'         => 0,
 			'passing_grade'            => $passing_grade,
 			'max_questions_for_answer' => $question_count,
 			'question_layout_view'     => 'single_question',

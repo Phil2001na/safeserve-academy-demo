@@ -1,53 +1,34 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
-// A single learner's records, including the latest submission for each assignment.
-function st_learning_plan( $uid, $course ) {
-    global $wpdb;
-    $scores = $wpdb->get_results( $wpdb->prepare(
-        "SELECT quiz_id, MAX(ROUND(100 * earned_marks / NULLIF(total_marks,0))) AS score
-         FROM {$wpdb->prefix}tutor_quiz_attempts WHERE user_id=%d AND course_id=%d
-         AND attempt_status != 'attempt_started' GROUP BY quiz_id", $uid, $course
-    ), OBJECT_K );
-    $subs = array();
-    foreach ( st_submissions( array( 'user' => $uid ) ) as $sub ) {
-        $key = (int) get_post_meta( $sub->ID, '_st_lesson', true );
-        $subs[ $key ] ??= $sub;
-    }
+// One learner's modules with their activities, for My learning. What counts as done is decided in course-rules.php.
+function st_learning_plan( $uid, $course, $progress ) {
+    $labels = array( 'lessons' => 'Video and reading', 'quizzes' => 'Knowledge quiz', 'assignments' => 'Practical assignment' );
     $plan = array();
     foreach ( st_modules( $course ) as $m ) {
         $steps = array();
-        $mod_quiz = null;
-        foreach ( array( 'lessons' => 'Video and reading', 'quizzes' => 'Knowledge quiz', 'assignments' => 'Practical assignment' ) as $type => $label ) {
-            foreach ( $m[ $type ] as $id ) {
-                $done = (bool) get_user_meta( $uid, '_tutor_completed_lesson_id_' . $id, true );
-                $status = $done ? 'Complete' : 'To do';
-                $assess = null;
-                if ( 'quizzes' === $type ) {
-                    $done = isset( $scores[ $id ] );
-                    $mod_quiz = $done ? (int) $scores[ $id ]->score : null;
-                    $status = $done ? 'Best score ' . $mod_quiz . '%' : 'To do';
-                }
-                if ( 'assignments' === $type ) {
-                    // Activity (was a file sent?) and assessment (what did staff decide?) are kept apart.
-                    $done = isset( $subs[ $id ] );
-                    $status = $done ? 'Submitted ' . get_the_date( 'j M', $subs[ $id ] ) : 'Not submitted';
-                    if ( $done ) {
-                        $assess = st_assessment( $subs[ $id ] );
-                        $assess['text'] = st_status_label( $subs[ $id ] );
-                    }
-                }
-                $steps[] = compact( 'id', 'type', 'label', 'done', 'status', 'assess' );
+        foreach ( $progress['items'] as $it ) {
+            if ( $it['module'] !== $m['n'] ) continue;
+            $it['label'] = $labels[ $it['type'] ];
+            $it['done'] = 'done' === $it['state'];
+            $it['status'] = $it['done'] ? 'Complete' : 'To do';
+            if ( 'quizzes' === $it['type'] && null !== $it['score'] ) {
+                $it['status'] = ( $it['done'] ? 'Passed, ' : 'Not passed yet, ' ) . $it['score'] . '%';
             }
+            if ( 'assignments' === $it['type'] && $it['sub'] ) {
+                $it['status'] = 'Sent ' . get_the_date( 'j M', $it['sub'] );
+                $it['assess']['text'] = st_status_label( $it['sub'] );
+            }
+            $steps[] = $it;
         }
         if ( ! $steps ) continue;
+        $states = array_column( $steps, 'state' );
+        $scores = array_filter( array_column( $steps, 'score' ), 'is_int' );
         $m['steps'] = $steps;
-        $m['count'] = count( array_filter( array_column( $steps, 'done' ) ) );
-        $m['quiz_score'] = $mod_quiz;
-        $keys = array_column( array_filter( array_column( $steps, 'assess' ) ), 'key' );
-        $m['resubmit'] = in_array( 'resubmit', $keys, true );
-        $m['awaiting'] = in_array( 'awaiting', $keys, true );
-        $m['passed']   = in_array( 'passed', $keys, true );
+        $m['count'] = count( array_keys( $states, 'done', true ) );
+        $m['quiz_score'] = $scores ? max( $scores ) : null;
+        $m['resubmit'] = in_array( 'resubmit', $states, true );
+        $m['awaiting'] = in_array( 'awaiting', $states, true );
         $m['name'] = preg_replace( '/^Module [0-9]+: /', '', $m['title'] );
         $m['minutes'] = st_minutes( (int) get_user_meta( $uid, '_st_time_' . $m['id'], true ) );
         $plan[] = $m;
@@ -58,41 +39,44 @@ function st_learning_plan( $uid, $course ) {
 function st_learning_home( $content ) {
     if ( ! is_front_page() || ! is_main_query() || ! in_the_loop() || get_the_ID() !== get_queried_object_id()
         || ! is_user_logged_in() || ! function_exists( 'tutor_utils' ) ) return $content;
+    if ( 'account' === sanitize_key( $_GET['learning'] ?? '' ) ) return st_account_page();
     $user = wp_get_current_user();
     $course = st_course_id();
     $preview = current_user_can( 'manage_options' ) && ! tutor_utils()->is_enrolled( $course, $user->ID );
     if ( ! $preview && ! tutor_utils()->is_enrolled( $course, $user->ID ) ) return $content;
-    $plan = st_learning_plan( $user->ID, $course );
+    $progress = st_progress_of( $user->ID, $course );
+    $plan = st_learning_plan( $user->ID, $course, $progress );
     if ( ! $plan ) return $content;
     $tabs = array( 'overview'=>'Overview', 'modules'=>'Modules', 'assignments'=>'Assignments', 'resources'=>'Resources', 'progress'=>'Progress' );
     $tab = sanitize_key( $_GET['learning'] ?? 'overview' );
     if ( ! isset( $tabs[ $tab ] ) ) $tab = 'overview';
 
-    $next = $redo_first = null;
-    $total = $finished = $total_mins = $sub_count = $pass_count = $wait_count = $mods_done = 0;
+    $total = $progress['total'];
+    $finished = $progress['done'];
+    $wait_count = $progress['awaiting'];
+    $pct = $progress['percent'];
+    $total_mins = $sub_count = $pass_count = $mods_done = 0;
     $quiz_vals = array();
     foreach ( $plan as $module ) {
-        $total += count( $module['steps'] );
-        $finished += $module['count'];
         $total_mins += (int) $module['minutes'];
-        if ( null !== $module['quiz_score'] ) $quiz_vals[] = (int) $module['quiz_score'];
-        if ( $module['count'] === count( $module['steps'] ) && ! $module['resubmit'] ) $mods_done++;
+        if ( null !== $module['quiz_score'] ) $quiz_vals[] = $module['quiz_score'];
+        if ( $module['count'] === count( $module['steps'] ) ) $mods_done++;
         foreach ( $module['steps'] as $step ) {
-            if ( 'assignments' === $step['type'] && $step['done'] ) {
-                $sub_count++;
-                $ak = $step['assess']['key'] ?? '';
-                if ( 'passed' === $ak ) $pass_count++;
-                if ( 'awaiting' === $ak ) $wait_count++;
-            }
-            if ( 'resubmit' === ( $step['assess']['key'] ?? '' ) && ! $redo_first ) $redo_first = array( $module, $step );
-            if ( ! $step['done'] && ! $next ) $next = array( $module, $step );
+            if ( 'assignments' !== $step['type'] || ! $step['sub'] ) continue;
+            $sub_count++;
+            if ( $step['done'] ) $pass_count++;
         }
     }
-    if ( $redo_first ) $next = $redo_first;
-    $pct = $total ? (int) round( 100 * $finished / $total ) : 0;
+    // The next step as array( module, activity ).
+    $step = st_next_step( $progress );
+    $next = null;
+    foreach ( $plan as $module ) {
+        foreach ( $module['steps'] as $s ) if ( $step && $s['id'] === $step['id'] ) $next = array( $module, $s );
+    }
+    $redo_next = $next && 'resubmit' === $next[1]['state'];
+    $quiz_again = $next && 'failed' === $next[1]['state'];
     $avg_quiz = $quiz_vals ? (int) round( array_sum( $quiz_vals ) / count( $quiz_vals ) ) : null;
-    $redo_next = $next && 'resubmit' === ( $next[1]['assess']['key'] ?? '' );
-    $all_passed = ( $mods_done === count( $plan ) && $pass_count >= count( $plan ) );
+    $all_passed = $total && $finished === $total;
     $photo = wp_get_attachment_url( (int) get_option( 'st_kitchen_photo' ) );
     ob_start();
     ?>
@@ -118,24 +102,28 @@ function st_learning_home( $content ) {
           <div class="ac-ring-meta">
             <strong><?php echo esc_html( $finished . ' of ' . $total . ' activities done' ); ?></strong>
             <span><?php echo esc_html( $mods_done . ' of ' . count( $plan ) . ' modules completed' ); ?></span>
+            <?php if ( $wait_count ) : ?><span><?php echo (int) $wait_count; ?> awaiting review</span><?php endif; ?>
           </div>
         </div>
         <div class="ac-stat-pills">
           <div class="ac-pill"><span class="ac-pill__n<?php echo null === $avg_quiz ? ' is-text' : ''; ?>"><?php echo null === $avg_quiz ? 'No quizzes yet' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz</span></div>
-          <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $sub_count; ?> of <?php echo count( $plan ); ?></span><span class="ac-pill__l">Assignments</span></div>
+          <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $pass_count; ?> of <?php echo count( $plan ); ?></span><span class="ac-pill__l">Assignments passed</span></div>
           <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $total_mins; ?> min</span><span class="ac-pill__l">Time spent</span></div>
         </div>
       </section>
 
       <div class="ac-banner"><div>
-        <small><?php echo $next ? 'Next step · Module ' . (int) $next[0]['n'] . ' of ' . count($plan) : 'All activities finished'; ?></small>
-        <h2><?php echo $next ? esc_html( $next[0]['name'] ) : 'Review your work'; ?></h2>
+        <small><?php echo $next ? 'Next step · Module ' . (int) $next[0]['n'] . ' of ' . count($plan) : ( $all_passed ? 'All activities passed' : 'Nothing to do right now' ); ?></small>
+        <h2><?php echo $next ? esc_html( $next[0]['name'] ) : ( $all_passed ? 'You finished SAFE TRADE' : 'Your work is with Meno' ); ?></h2>
         <?php if ( $redo_next ) : $a = $next[1]['assess']; ?>
         <p><span class="st-badge st-badge--resubmit">Resubmission required</span> <?php echo esc_html( $next[1]['label'] . ': marked ' . (int) $a['marks'] . ' of ' . (int) $a['total'] . ', pass mark ' . (int) $a['pass'] . '. Read the feedback and upload an improved version.' ); ?></p>
         <a class="st-btn" href="<?php echo esc_url( get_permalink( $next[1]['id'] ) . '#st-assign' ); ?>">Resubmit assignment &nbsp; →</a>
+        <?php elseif ( $quiz_again ) : ?>
+        <p>Knowledge quiz: not passed yet. See which answers were wrong and why, then try again.</p>
+        <a class="st-btn" href="<?php echo esc_url( get_permalink( $next[1]['id'] ) ); ?>">Go to the quiz &nbsp; →</a>
         <?php else : ?>
-        <p><?php echo $next ? esc_html( $next[1]['label'] ) : 'Check your quiz scores and assignment feedback.'; ?></p>
-        <a class="st-btn" href="<?php echo esc_url( $next ? get_permalink( $next[1]['id'] ) : add_query_arg('learning','assignments',home_url('/')) ); ?>"><?php echo $next ? ( $finished ? 'Continue learning' : 'Start learning' ) : 'View assignments'; ?> &nbsp; →</a>
+        <p><?php echo $next ? esc_html( $next[1]['label'] ) : ( $all_passed ? 'Your marks and feedback are here whenever you need them.' : 'You will see the mark and feedback here when staff have checked it.' ); ?></p>
+        <a class="st-btn" href="<?php echo esc_url( $next ? get_permalink( $next[1]['id'] ) : add_query_arg('learning','assignments',home_url('/')) ); ?>"><?php echo $next ? ( $progress['started'] ? 'Continue learning' : 'Start learning' ) : 'View assignments'; ?> &nbsp; →</a>
         <?php endif; ?>
       </div><?php if ($photo) : ?><img src="<?php echo esc_url($photo); ?>" alt="A cook rinses tomatoes" width="760" height="760" loading="eager"><?php endif; ?></div>
 
@@ -144,8 +132,8 @@ function st_learning_home( $content ) {
           <strong><?php echo $all_passed ? 'Completion record ready' : 'Course completion status'; ?></strong>
           <p><?php
           if ( $all_passed ) {
-              echo 'All four modules and practical assignments are complete. Your SAFE TRADE training record is ready for Meno verification.';
-          } elseif ( $redo_first ) {
+              echo 'You passed all four quizzes and practical assignments. Your SAFE TRADE training record is ready for Meno verification.';
+          } elseif ( $redo_next ) {
               echo 'One assignment needs a resubmission before completion. Use the button above to upload an updated file.';
           } elseif ( $wait_count > 0 ) {
               echo esc_html( $wait_count . ( 1 === $wait_count ? ' assignment is' : ' assignments are' ) . ' awaiting review by Meno staff. You can keep working on the next module meanwhile.' );
@@ -163,7 +151,7 @@ function st_learning_home( $content ) {
       <div class="ac-meter"><strong>Activity progress</strong><span><?php echo "$finished of $total activities · $pct%"; ?></span>
         <progress aria-label="Activities finished" value="<?php echo $finished; ?>" max="<?php echo $total; ?>"></progress></div>
       <div class="ac-stat-pills ac-stat-pills--wide">
-        <div class="ac-pill"><span class="ac-pill__n"><?php echo $pct; ?>%</span><span class="ac-pill__l">Activities finished</span></div>
+        <div class="ac-pill"><span class="ac-pill__n"><?php echo $pct; ?>%</span><span class="ac-pill__l">Activities done</span></div>
         <div class="ac-pill"><span class="ac-pill__n<?php echo null === $avg_quiz ? ' is-text' : ''; ?>"><?php echo null === $avg_quiz ? 'No quizzes yet' : esc_html( $avg_quiz . '%' ); ?></span><span class="ac-pill__l">Average quiz score</span></div>
         <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $pass_count; ?> passed</span><span class="ac-pill__l"><?php echo (int) $sub_count; ?> assignments sent</span></div>
         <div class="ac-pill"><span class="ac-pill__n"><?php echo (int) $total_mins; ?> min</span><span class="ac-pill__l">Total active time</span></div>
@@ -171,7 +159,7 @@ function st_learning_home( $content ) {
       <?php endif; ?>
 
       <h2><?php echo 'overview' === $tab ? 'Module checklist' : esc_html($tabs[$tab]); ?></h2>
-      <?php if ('progress' === $tab) : ?><p class="ac-lead">Counts include finished lessons, attempted quizzes and submitted assignments. Marks and passing results are shown separately.</p><?php endif; ?>
+      <?php if ('progress' === $tab) : ?><p class="ac-lead">An activity counts when the lesson is complete, the quiz is passed, or staff have passed your assignment.</p><?php endif; ?>
 
       <?php if ( 'assignments' === $tab && 0 === $sub_count ) : ?>
       <div class="ac-empty">
@@ -182,19 +170,18 @@ function st_learning_home( $content ) {
 
       <?php if ( in_array( $tab, array( 'assignments', 'progress' ), true ) ) : ?>
       <ul class="ac-legend" aria-label="Assignment status key">
-        <li><span class="st-badge st-badge--submitted">Submitted</span> your file arrived and counts as an activity</li>
-        <li><span class="st-badge st-badge--awaiting">Awaiting review</span> staff have not marked it yet</li>
-        <li><span class="st-badge st-badge--passed">Passed</span> marked at or above the pass mark</li>
+        <li><span class="st-badge st-badge--awaiting">Awaiting review</span> your work arrived, staff have not marked it yet</li>
+        <li><span class="st-badge st-badge--passed">Passed</span> marked at or above the pass mark, so it counts as done</li>
         <li><span class="st-badge st-badge--resubmit">Resubmission required</span> marked below the pass mark, please upload again</li>
       </ul>
       <?php endif; ?>
 
       <?php foreach ( $plan as $m ) :
         $open = 'overview' !== $tab && 'modules' !== $tab || ($next && $next[0]['id'] === $m['id']);
-        $done = $m['count'] === count($m['steps']) && ! $m['resubmit'];
+        $done = $m['count'] === count($m['steps']);
         $m_pct = count( $m['steps'] ) ? (int) round( 100 * $m['count'] / count( $m['steps'] ) ) : 0;
         if ( $m['resubmit'] ) $state = $m['count'] . ' of ' . count($m['steps']) . ' done · Resubmit';
-        elseif ( $done && $m['awaiting'] ) $state = 'Finished · Awaiting review';
+        elseif ( $m['awaiting'] ) $state = $m['count'] . ' of ' . count($m['steps']) . ' done · Awaiting review';
         elseif ( $done ) $state = 'Finished';
         else $state = $m['count'] . ' of ' . count($m['steps']) . ' done';
         ?>
@@ -211,7 +198,7 @@ function st_learning_home( $content ) {
               <span class="st-meter ac-unit__bar" aria-hidden="true"><span style="width:<?php echo $m_pct; ?>%"></span></span>
             </div>
           </summary>
-          <?php if ('progress' === $tab) : ?><p class="ac-unit__time"><?php echo (int) $m['minutes']; ?> min active in this module<?php echo null !== $m['quiz_score'] ? ' · Best quiz score ' . (int) $m['quiz_score'] . '%' : ' · Quiz not attempted yet'; ?></p><?php endif; ?>
+          <?php if ('progress' === $tab) : ?><p class="ac-unit__time"><?php echo (int) $m['minutes']; ?> min active in this module<?php echo null !== $m['quiz_score'] ? ' · Best quiz score ' . (int) $m['quiz_score'] . '%' : ' · No quiz yet'; ?></p><?php endif; ?>
           <?php foreach ( $m['steps'] as $item ) :
             $id = $item['id'];
             if ( 'assignments' === $tab && 'assignments' !== $item['type'] ) continue;

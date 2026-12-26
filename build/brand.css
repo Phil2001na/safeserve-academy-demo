@@ -302,3 +302,38 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select{
 /* Phones set to dark mode: these panels stay white, so their words must stay dark. */
 html:not([data-tutor-theme=light]) .st-assign h3,html:not([data-tutor-theme=light]) .st-assign p,html:not([data-tutor-theme=light]) .st-assign strong,html:not([data-tutor-theme=light]) .st-assign em,html:not([data-tutor-theme=light]) .st-assign li,html:not([data-tutor-theme=light]) .st-worksheet h3,html:not([data-tutor-theme=light]) .st-worksheet p,html:not([data-tutor-theme=light]) .st-worksheet strong,html:not([data-tutor-theme=light]) .st-worksheet em,html:not([data-tutor-theme=light]) .st-worksheet li,html:not([data-tutor-theme=light]) .st-transcript h3,html:not([data-tutor-theme=light]) .st-transcript p,html:not([data-tutor-theme=light]) .st-transcript strong,html:not([data-tutor-theme=light]) .st-transcript em,html:not([data-tutor-theme=light]) .st-transcript li{color:var(--ast-global-color-3);}
 html:not([data-tutor-theme=light]) .tutor-learning-area-footer .tutor-btn-ghost{color:var(--st-deep);}
+
+/* === Course rules: quiz results, assignment state in the lesson footer, module counts, account page === */
+.st-quiz{display:grid;gap:14px;max-width:560px;margin:0 auto;width:100%;}
+.st-quiz--answers{margin-bottom:24px;padding:0 16px;box-sizing:border-box;}
+.st-sublist,.st-thumbs{list-style:none!important;padding-left:0!important;}
+.st-sublist li,.st-thumbs li{list-style:none!important;}
+.st-quiz h3{margin:0;font-size:1.35rem;line-height:1.25;}
+.st-quiz h4{margin:12px 0 0;font-size:1rem;}
+.st-result{background:#fffaf6;border:1px solid #f0d7c7;border-left:5px solid var(--st-clay);border-radius:var(--st-radius-md);padding:16px;color:#1e2b22;}
+.st-result.is-pass{background:var(--st-mint2);border-color:var(--st-border);border-left-color:var(--st-leaf);}
+.st-result__tag{display:block;font-weight:700;font-size:.92rem;color:#9a4526;margin-bottom:4px;}
+.st-result.is-pass .st-result__tag{color:var(--st-green);}
+.st-result strong{display:block;font:700 1.75rem/1.2 Georgia,"Times New Roman",serif;color:var(--st-ink);}
+.st-result p{margin:6px 0 0;font-size:1rem;line-height:1.5;color:#1e2b22;}
+.st-quiz__why{margin:0;}
+.st-quiz__why a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:underline;}
+.st-quiz__do{display:flex!important;flex-direction:column;gap:10px;}
+.st-quiz__do form{margin:0;}
+.tutor-quiz-summary-footer-inner.st-quiz__do{flex-direction:row;}
+.tutor-quiz-summary-footer-inner.st-quiz__do>*{flex:1 1 0;min-width:0;margin:0;}
+.tutor-quiz-summary-footer-inner.st-quiz__do .st-btn{padding-left:8px;padding-right:8px;}
+.st-quiz__do .st-btn{width:100%;justify-content:center;text-align:center;box-sizing:border-box;}
+@media (min-width:600px){.st-quiz__do{flex-direction:row;}.st-quiz__do .st-btn{width:auto;}}
+.st-tries{list-style:none;margin:0;padding:0;border-top:1px solid var(--st-border);}
+.st-tries li{margin:0;border-bottom:1px solid var(--st-border);}
+.st-tries a{display:flex;justify-content:space-between;align-items:center;min-height:44px;}
+/* These sit on Tutor's own background, which turns dark on a phone in dark mode, so they follow its text colour. */
+.st-quiz h3,.st-quiz h4,.st-quiz__why a,.st-tries a,.tutor-learning-area-footer a.st-foot-state,.tutor-learning-area-footer .st-foot-state{color:inherit!important;}
+.st-why{margin:12px 0 0;padding:12px 14px;background:var(--st-mint2);border-left:4px solid var(--st-leaf);border-radius:0 10px 10px 0;color:#1e2b22;line-height:1.5;font-size:1rem;}
+.st-why.is-wrong{background:#fffaf6;border-left-color:var(--st-clay);}
+.st-foot-state{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:700;color:var(--st-green);text-align:center;}
+a.st-foot-state{text-decoration:underline;}
+.st-count.tutor-learning-nav-header-progress{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--st-mint);color:var(--st-deep);display:grid;place-items:center;font:700 .78rem/1 system-ui,sans-serif;}
+.ac-acct{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px;}
+.tutor-quiz-question-header-score,.tutor-quiz-question-header-divider:has(+.tutor-quiz-question-header-score){display:none!important;}

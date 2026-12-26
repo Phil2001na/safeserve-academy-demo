@@ -16,10 +16,11 @@ The lessons are sample content written from the World Health Organization's Five
 | `blueprint.local.json` | Same blueprint, with media served from a local server at http://127.0.0.1:8099/media |
 | `setup.php` | Generated setup script (content, users, demo data, worksheets, logos). Embedded into the blueprints. |
 | `mu-plugin/safe-trade-tools.php` | The Cantex extension, also embedded into the blueprints. |
+| `mu-plugin/course-rules.php` | What counts as done, one home for learners, quiz results with explanations, also embedded into the blueprints. See Course rules below. |
 | `mu-plugin/learning.php` | The learning workspace (My learning), also embedded into the blueprints. |
 | `mu-plugin/lighter-pages.php` | Keeps learner pages under 500 KB, also embedded into the blueprints. See Lighter pages below. |
-| `media/` | Four lesson videos (MP4, 854x480) with WebVTT captions and posters; `media/staff/` holds five staff training videos (MP4, 1280x720) with captions and posters. |
-| `build/` | Build sources: `build_blueprint.py`, the setup parts, CSS (`site.css`, `brand.css` and others), video scripts and renderers. |
+| `media/` | Four lesson videos (MP4, 854x480) with WebVTT captions and posters; `media/staff/` holds five staff training videos (MP4, 1280x720) with captions and posters; `media/samples/` holds the sample learner work, with a source for every picture in `SOURCES.md`. |
+| `build/` | Build sources: `build_blueprint.py`, the setup parts, CSS (`site.css`, `brand.css` and others), video scripts and renderers. `samples.json` holds the note, files and feedback of each sample submission. |
 
 ## Run it locally
 
@@ -45,11 +46,20 @@ Edit the parts in `build/` (never `setup.php` directly), then run `python3 build
 
 ## Learning workspace
 
-The demo opens in administrator preview. Use **Demo guide** to try an enrolled account. Selma starts with seven finished activities and her next quiz in Module 3. Guests and learners awaiting enrolment see the public course introduction.
+The demo opens in administrator preview. Use **Demo guide** to try an enrolled account. Selma starts with 6 of 12 activities done, one assignment waiting to be marked and her next quiz in Module 3. Petrus has failed a quiz. Guests and learners awaiting enrolment see the public course introduction.
 
-The workspace in `mu-plugin/learning.php` reads the signed-in learner's records. Each lesson completion, submitted quiz attempt and assignment submission counts as one activity. This activity count is separate from passing a quiz, receiving feedback or earning course completion. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
+The workspace in `mu-plugin/learning.php` shows the signed-in learner's own progress, worked out by the course rules below. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
 
-To rebuild, run `python3 build/build_blueprint.py local` (no extra packages needed). Both blueprints embed the three PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
+To rebuild, run `python3 build/build_blueprint.py local` (no extra packages needed). Both blueprints embed the four PHP plugins. Start the media server with `python build/cors_server.py` before using the local blueprint. The generated kitchen photograph in `build/assets/kitchen.jpg` is illustrative.
+
+## Course rules
+
+`mu-plugin/course-rules.php` decides these in one place, using Tutor LMS hooks only:
+
+* **Done.** A lesson is done when it is marked complete, a quiz when it is passed, an assignment when staff mark it at or above the pass mark. Work waiting to be marked is shown as "Awaiting review" and does not count yet. My learning, the course page, the lesson list, the staff reports and the CSV export all use this same count (`st_progress_of()`).
+* **Finishing.** There is no Mark as Complete on assignments and no Complete Course button. The course completes itself when all 12 activities are done, and reopens if staff lower a mark below the pass mark.
+* **Quizzes.** Learners can try as often as they like, because a quiz must be passed to finish. To limit the tries again, set `attempts_allowed` in `build/helpers.php.part`; staff then need a way to give a learner more tries.
+* **One home.** Learners always return to My learning. Tutor's own dashboard sends learners to My learning and staff to the staff area; administrators and instructors keep it. My account has the password change and Log out. Discussions, Announcements and public sign-up are off: staff enrol the learners.
 
 ## Lighter pages
 

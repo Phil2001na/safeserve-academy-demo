@@ -174,7 +174,8 @@ function safetrade_quiz_option( $question_count, $passing_grade ) {
 			'enable_pagination'        => '0',
 			// Tutor LMS 3 key (retry mode allows several attempts).
 			'feedback_mode'            => 'retry',
-			'attempts_allowed'         => 3,
+			// 0 = no limit. A quiz has to be passed to finish the course, so a learner can never run out of tries.
+			'attempts_allowed'         => 0,
 			'passing_grade'            => $passing_grade,
 			'max_questions_for_answer' => $question_count,
 			'question_layout_view'     => 'single_question',
@@ -400,7 +401,8 @@ update_option( 'timezone_string', 'Africa/Windhoek' );
 update_option( 'date_format', 'j F Y' );
 update_option( 'time_format', 'H:i' );
 update_option( 'start_of_week', 1 );
-update_option( 'users_can_register', 1 );
+// Meno's team creates the accounts, so nobody can sign up on their own.
+update_option( 'users_can_register', 0 );
 update_option( 'default_role', 'subscriber' );
 update_option( 'default_comment_status', 'closed' );
 
@@ -734,7 +736,7 @@ foreach ( $ss_modules as $ss_n => $ss_m ) {
 		update_post_meta( $ss_l, '_tutor_attachments', array( $ss_ws[ $ss_n ]['id'] ) );
 		wp_update_post( array( 'ID' => $ss_ws[ $ss_n ]['id'], 'post_parent' => $ss_l ) );
 	}
-	list( $ss_q, $ss_qq ) = safetrade_create_quiz( $ss_t, 'Module ' . $ss_n . ' quiz', 'Five quick questions on the lesson. You need 70% to pass and you can try up to three times.', 2, $ss_m['quiz'], 70 );
+	list( $ss_q, $ss_qq ) = safetrade_create_quiz( $ss_t, 'Module ' . $ss_n . ' quiz', 'Five quick questions on the lesson. You need 4 right answers to pass. You can try as often as you like.', 2, $ss_m['quiz'], 70 );
 	$ss_a = $ss_lesson( $ss_t, $ss_m['assign'][0], $ss_m['assign'][1], $ss_m['assign'][2], 3 );
 	wp_update_post( array( 'ID' => $ss_a, 'post_content' => $ss_m['assign'][2] . '[safetrade_assignment id="' . $ss_a . '"]' ) );
 	update_post_meta( $ss_a, '_st_assignment', 1 );
@@ -751,8 +753,7 @@ foreach ( $ss_modules as $ss_n => $ss_m ) {
  * ---------------------------------------------------------------------- */
 
 $ss_course_url    = get_permalink( $ss_course_id );
-$ss_dashboard_id  = (int) tutor_utils()->get_option( 'tutor_dashboard_page_id' );
-$ss_dashboard_url = $ss_dashboard_id ? get_permalink( $ss_dashboard_id ) : home_url( '/dashboard/' );
+$ss_account_url   = home_url( '/?learning=account' );
 $ss_html          = function ( $html ) {
 	return "<!-- wp:html -->\n{$html}\n<!-- /wp:html -->\n\n";
 };
@@ -785,7 +786,7 @@ $ss_home_content =
         . '<h1 class="st-hero__title">Food safety for your business</h1>'
         . '<p class="st-hero__lead">From washing produce to serving customers, practise safe food handling in your own kitchen. A short course for small food businesses in Namibia.</p>'
         . '<div class="st-actions"><a class="st-btn" href="' . esc_url( $ss_course_url ) . '">Start course &nbsp; &#8594;</a>'
-        . '<a class="st-btn st-btn--ghost" href="' . esc_url( $ss_dashboard_url ) . '">My dashboard</a></div></div>'
+        . '<a class="st-btn st-btn--ghost" href="' . esc_url( wp_login_url( home_url( '/' ) ) ) . '">Log in</a></div></div>'
         . ( $ss_photo ? '<img class="st-photo" src="' . esc_url( wp_get_attachment_url( $ss_photo ) ) . '" alt="A cook rinses tomatoes under running water" width="900" height="900" fetchpriority="high">' : '' ) . '</section>' )
     . $ss_html( '<h2 class="st-h2">Your four modules</h2><p class="st-subtitle">Allow about 30 minutes each for the video, worksheet, quiz and assignment. The course covers the World Health Organization&#8217;s Five Keys to Safer Food.</p><div class="st-cards">' . $ss_cards . '</div>' )
 	. $ss_html( '<section class="st-features"><h2 class="st-h2">Built for phones and slow data</h2><div class="st-feature-grid">'
@@ -799,13 +800,13 @@ $ss_home_content =
 
 $ss_about_content = $ss_html(
 	'<div class="st-prose"><h2>About SAFE TRADE</h2><p>SAFE TRADE is a learning platform by Meno Safe &amp; Sustainable Foods. It helps small food businesses in Namibia access practical food safety training on their phones, so owners and staff can learn at their own pace and put each lesson into practice the same day.</p>'
-	. '<h3>How learning works</h3><ol><li>Enrol, or ask Meno&#8217;s team to enrol you.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. You can try up to three times.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback.</li></ol>'
+	. '<h3>How learning works</h3><ol><li>Meno&#8217;s team enrols you and gives you a username and password.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. See which answers were right and why, and try again until you pass.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback. It counts as done when it is passed.</li></ol>'
 	. '<h3>Getting help</h3><p>Forgot your password? Use <a href="' . esc_url( wp_lostpassword_url() ) . '">Lost your password</a> on the login page. For anything else, Meno&#8217;s support contact details will appear here on the live platform.</p>'
 	. '<h3>About this concept demo</h3><p>This site is a concept demo prepared by Cantex Digital Marketing Solutions for Meno&#8217;s SAFE TRADE application. It runs on WordPress with the free Tutor LMS plugin and the free Astra theme. The lesson content is sample content written from the World Health Organization&#8217;s <em>Five Keys to Safer Food</em>; on the live platform it is replaced by Meno&#8217;s own approved materials. All learners and their activity are fictional demo data.</p></div>'
 );
 
 $ss_rows = array(
-	array( 'Website and learning page', 'Simple six item menu that works on phones; this SAFE TRADE home page; learners enrol from the course page, open all four modules and resume from My learning. The refresh of Meno&#8217;s existing website follows the same design.', array( 'Home' => home_url( '/' ), 'Course' => $ss_course_url, 'My learning' => $ss_dashboard_url ) ),
+	array( 'Website and learning page', 'Simple six item menu that works on phones; this SAFE TRADE home page; Meno enrols the learners, who open all four modules and resume from My learning. The refresh of Meno&#8217;s existing website follows the same design.', array( 'Home' => home_url( '/' ), 'Course' => $ss_course_url, 'My learning' => home_url( '/' ) ) ),
 	array( 'Sample lesson', 'Module 1 is a complete lesson: captioned video with a WebVTT caption track, transcript, written lesson, worksheet, quiz and assignment upload. Video size and length are shown so data use can be checked on a phone with Meno.', array( 'Module 1 lesson' => get_permalink( $ss_built[1]['lesson'] ) ) ),
 	array( 'Four modules uploaded', 'All four modules have a video with captions, a downloadable worksheet PDF, a five question quiz and an assignment that learners upload from their phone.', array( 'Course curriculum' => $ss_course_url ) ),
 	array( 'Progress reporting', 'Staff area with enrolment, completion rates, time spent per module, quiz scores and assignment submissions, plus a spreadsheet (CSV) export. Visible to administrators and to a Platform staff role.', array( 'Staff area' => home_url( '/staff-area/' ) ) ),
@@ -830,7 +831,7 @@ $ss_guide_content = $ss_html(
     . '<h3>SAFE TRADE brief</h3>' . $ss_table
 	. '<h3>Extras included</h3><ul><li>Assignment uploads and marking with feedback, built with free code (no paid add on).</li><li>Time spent per module, counted only while a lesson or quiz is open and in use.</li><li>A Platform staff role, so Meno staff can see reports, mark work and enrol learners without full administrator rights.</li><li>Course materials export (ZIP) for STREAMING and for backup.</li><li>Captions burned into every video plus a separate WebVTT caption track, and a full transcript under each video.</li><li>Data use shown next to every video, videos load only on play, and a Save for offline link.</li><li>Five short staff training videos.</li></ul>'
 	. '<h3>Try another role</h3><div class="st-scroll"><table class="st-table"><thead><tr><th>Role</th><th>Username</th><th>Password</th></tr></thead><tbody><tr><td>Administrator</td><td>admin</td><td>password</td></tr><tr><td>Platform staff (Meno)</td><td>staff</td><td>SafeTrade2026!</td></tr><tr><td>Learner, halfway</td><td>selma</td><td>SafeServe2026!</td></tr><tr><td>Learner, just started</td><td>petrus</td><td>SafeServe2026!</td></tr></tbody></table></div>'
-	. '<p class="st-small">You are logged in as admin when the demo opens. Log out from the top right to try another role. Use these sample passwords only in this demo.</p></div>'
+	. '<p class="st-small">You are logged in as admin when the demo opens. Choose Log out in the menu to try another role. Use these sample passwords only in this demo.</p></div>'
 );
 
 $ss_pages = array(
@@ -856,7 +857,7 @@ if ( ! is_wp_error( $ss_menu_id ) ) {
 	$ss_items = array(
 		array( 'My learning', 'page', $ss_page_ids['home'] ),
 		array( 'Course', tutor()->course_post_type, $ss_course_id ),
-		array( 'My account', 'page', $ss_dashboard_id ),
+		array( 'My account', 'custom', $ss_account_url ),
 		array( 'About', 'page', $ss_page_ids['about'] ),
 		array( 'Staff area', 'page', $ss_page_ids['staff-area'] ),
 		array( 'Demo guide', 'page', $ss_page_ids['demo-guide'] ),
@@ -865,7 +866,7 @@ if ( ! is_wp_error( $ss_menu_id ) ) {
 		if ( ! $ss_it[2] ) {
 			continue;
 		}
-		wp_update_nav_menu_item( $ss_menu_id, 0, array( 'menu-item-title' => $ss_it[0], 'menu-item-type' => 'post_type', 'menu-item-object' => $ss_it[1], 'menu-item-object-id' => $ss_it[2], 'menu-item-status' => 'publish', 'menu-item-position' => $ss_pos + 1 ) );
+		wp_update_nav_menu_item( $ss_menu_id, 0, array( 'menu-item-title' => $ss_it[0], 'menu-item-type' => 'custom' === $ss_it[1] ? 'custom' : 'post_type', 'menu-item-url' => 'custom' === $ss_it[1] ? $ss_it[2] : '', 'menu-item-object' => $ss_it[1], 'menu-item-object-id' => 'custom' === $ss_it[1] ? 0 : $ss_it[2], 'menu-item-status' => 'publish', 'menu-item-position' => $ss_pos + 1 ) );
 	}
 	$ss_loc = (array) get_theme_mod( 'nav_menu_locations', array() );
 	foreach ( array_keys( get_registered_nav_menus() ) as $ss_l ) {
@@ -1474,6 +1475,41 @@ input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select{
 /* Phones set to dark mode: these panels stay white, so their words must stay dark. */
 html:not([data-tutor-theme=light]) .st-assign h3,html:not([data-tutor-theme=light]) .st-assign p,html:not([data-tutor-theme=light]) .st-assign strong,html:not([data-tutor-theme=light]) .st-assign em,html:not([data-tutor-theme=light]) .st-assign li,html:not([data-tutor-theme=light]) .st-worksheet h3,html:not([data-tutor-theme=light]) .st-worksheet p,html:not([data-tutor-theme=light]) .st-worksheet strong,html:not([data-tutor-theme=light]) .st-worksheet em,html:not([data-tutor-theme=light]) .st-worksheet li,html:not([data-tutor-theme=light]) .st-transcript h3,html:not([data-tutor-theme=light]) .st-transcript p,html:not([data-tutor-theme=light]) .st-transcript strong,html:not([data-tutor-theme=light]) .st-transcript em,html:not([data-tutor-theme=light]) .st-transcript li{color:var(--ast-global-color-3);}
 html:not([data-tutor-theme=light]) .tutor-learning-area-footer .tutor-btn-ghost{color:var(--st-deep);}
+
+/* === Course rules: quiz results, assignment state in the lesson footer, module counts, account page === */
+.st-quiz{display:grid;gap:14px;max-width:560px;margin:0 auto;width:100%;}
+.st-quiz--answers{margin-bottom:24px;padding:0 16px;box-sizing:border-box;}
+.st-sublist,.st-thumbs{list-style:none!important;padding-left:0!important;}
+.st-sublist li,.st-thumbs li{list-style:none!important;}
+.st-quiz h3{margin:0;font-size:1.35rem;line-height:1.25;}
+.st-quiz h4{margin:12px 0 0;font-size:1rem;}
+.st-result{background:#fffaf6;border:1px solid #f0d7c7;border-left:5px solid var(--st-clay);border-radius:var(--st-radius-md);padding:16px;color:#1e2b22;}
+.st-result.is-pass{background:var(--st-mint2);border-color:var(--st-border);border-left-color:var(--st-leaf);}
+.st-result__tag{display:block;font-weight:700;font-size:.92rem;color:#9a4526;margin-bottom:4px;}
+.st-result.is-pass .st-result__tag{color:var(--st-green);}
+.st-result strong{display:block;font:700 1.75rem/1.2 Georgia,"Times New Roman",serif;color:var(--st-ink);}
+.st-result p{margin:6px 0 0;font-size:1rem;line-height:1.5;color:#1e2b22;}
+.st-quiz__why{margin:0;}
+.st-quiz__why a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-decoration:underline;}
+.st-quiz__do{display:flex!important;flex-direction:column;gap:10px;}
+.st-quiz__do form{margin:0;}
+.tutor-quiz-summary-footer-inner.st-quiz__do{flex-direction:row;}
+.tutor-quiz-summary-footer-inner.st-quiz__do>*{flex:1 1 0;min-width:0;margin:0;}
+.tutor-quiz-summary-footer-inner.st-quiz__do .st-btn{padding-left:8px;padding-right:8px;}
+.st-quiz__do .st-btn{width:100%;justify-content:center;text-align:center;box-sizing:border-box;}
+@media (min-width:600px){.st-quiz__do{flex-direction:row;}.st-quiz__do .st-btn{width:auto;}}
+.st-tries{list-style:none;margin:0;padding:0;border-top:1px solid var(--st-border);}
+.st-tries li{margin:0;border-bottom:1px solid var(--st-border);}
+.st-tries a{display:flex;justify-content:space-between;align-items:center;min-height:44px;}
+/* These sit on Tutor\'s own background, which turns dark on a phone in dark mode, so they follow its text colour. */
+.st-quiz h3,.st-quiz h4,.st-quiz__why a,.st-tries a,.tutor-learning-area-footer a.st-foot-state,.tutor-learning-area-footer .st-foot-state{color:inherit!important;}
+.st-why{margin:12px 0 0;padding:12px 14px;background:var(--st-mint2);border-left:4px solid var(--st-leaf);border-radius:0 10px 10px 0;color:#1e2b22;line-height:1.5;font-size:1rem;}
+.st-why.is-wrong{background:#fffaf6;border-left-color:var(--st-clay);}
+.st-foot-state{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:700;color:var(--st-green);text-align:center;}
+a.st-foot-state{text-decoration:underline;}
+.st-count.tutor-learning-nav-header-progress{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--st-mint);color:var(--st-deep);display:grid;place-items:center;font:700 .78rem/1 system-ui,sans-serif;}
+.ac-acct{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px;}
+.tutor-quiz-question-header-score,.tutor-quiz-question-header-divider:has(+.tutor-quiz-question-header-score){display:none!important;}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );
@@ -1604,9 +1640,10 @@ $ss_learners = array(
 	'aina'    => array( 'Aina', 'Demo business: food truck', 8, array( 1 => array( 1, array( 100 ), 'sent', 26 ), 2 => array( 1, array(), '', 11 ) ) ),
 	'kaarina' => array( 'Kaarina', 'Demo business: fruit and vegetable stall', 1, array() ),
 	'david'   => array( 'David', 'Demo business: small restaurant', 10, array( 1 => array( 1, array( 80 ), 6, 17 ), 2 => array( 1, array( 60 ), '', 21 ) ) ),
-	'martha'  => array( 'Martha', 'Demo business: school meals kitchen', 18, array( 1 => array( 1, array( 100 ), 10, 20 ), 2 => array( 1, array( 100 ), 9, 23 ), 3 => array( 1, array( 80 ), 8, 18 ), 4 => array( 1, array( 80 ), 9, 24 ) ) ),
+	'martha'  => array( 'Martha', 'Demo business: school meals kitchen', 18, array( 1 => array( 1, array( 100 ), 9, 20 ), 2 => array( 1, array( 100 ), 9, 23 ), 3 => array( 1, array( 80 ), 8, 18 ), 4 => array( 1, array( 80 ), 9, 24 ) ) ),
 );
-$ss_feedback = array( 'Good, practical changes. Keep the daily check going.', 'Clear log. Next time note the action you took for the warm reading.', 'Well done. Your photos show the change clearly.', 'A good start. Please add the second change and upload again.' );
+// What each learner sent in: files from media/samples, their note and Meno's feedback. All fictional, see media/samples/SOURCES.md.
+$ss_samples = json_decode( '{"selma-1": {"files": ["selma-1.jpg"], "note": "I sell kapana with my cousin. Now he takes the money and I only touch the meat. I also use a separate board for the raw meat.", "feedback": "Splitting the money and the meat between two people is a very good change. Next time add a photo of the new board, and wash your hands every time you change tasks."}, "selma-2": {"files": ["selma-2.jpg"], "note": "On Wednesday the fridge was at 8 degrees. The door did not close well. I learned to check the door seal, not only the number."}, "hilma-1": {"files": ["hilma-1.jpg", "hilma-1-soap.jpg"], "note": "We are four people, so everyone must know which knife is for raw meat. The red handle makes it easy. We also moved the soap next to the sink.", "feedback": "Clear worksheet and two changes that your whole team can follow. The photo shows the soap. Please add one of the red knife next time."}, "hilma-2": {"files": ["hilma-2.jpg", "hilma-2-fridge.jpg"], "note": "The fridge was too full after a wedding order and went up to 7 degrees. We learned to leave space for the cold air. The photo is after we moved things.", "feedback": "Complete log, and you found the reason for the warm reading. Next time, write down the temperature again after you fixed it, so you know it worked."}, "hilma-3": {"files": ["hilma-3.jpg", "hilma-3-tomatoes.jpg"], "note": "One delivery of frozen chicken was soft, so we sent it back. The driver was not happy but the supplier replaced it. The tomatoes from the market were firm and clean.", "feedback": "Sending back soft frozen chicken was the right decision, well done. Keep this sheet, it helps you when you talk to the supplier."}, "hilma-4": {"files": ["hilma-4.jpg", "hilma-4-file.jpg"], "note": "All our sheets from Modules 1 to 3 are now in one file in the kitchen, see the photo. This month we make an allergen list and buy a second thermometer.", "feedback": "Everything is in one place and your two actions are practical. Your kitchen is ready to show an inspector."}, "tomas-1": {"files": ["tomas-1.jpg", "tomas-1-fridge.jpg"], "note": "Got a bin with a lid. Raw chicken now goes on the bottom shelf. The photo is from before the delivery, the juice moves up.", "feedback": "Two good changes. Next time take the photo with the chicken in its new place and show the bin too. Also tell us why raw chicken must be at the bottom."}, "tomas-2": {"files": ["tomas-2.jpg"], "note": "Thursday the pies were 58, so I heated them again. Now I check them before the lunch rush.", "feedback": "Good that you heated the pies again and wrote it down. Thaw frozen food in the fridge, that line is still open on your sheet."}, "tomas-3": {"files": ["tomas-3.jpg"], "note": "One tin had a bad dent so I took it back. I did not sell fresh fruit this week."}, "aina-1": {"files": ["aina-1.jpg", "aina-1-board.jpg"], "note": "My truck has no tap. I now fill a water can with a small tap every morning and keep soap next to it. I also have two boards now. The photo is the new board, only for vegetables."}, "david-1": {"files": ["david-1.jpg"], "note": "We have paper towels at the sink now.", "feedback": "The paper towels are a good change. You passed, but one change is missing. Start with a separate board for raw meat, that is the biggest risk on your sheet."}, "martha-1": {"files": ["martha-1.jpg", "martha-1-boxes.jpg"], "note": "We cook for 120 children, so I did the check with Elina. Everybody washes hands after the rubbish now. Cooked food goes in closed boxes, see the photo.", "feedback": "Excellent. The whole team is part of it and both changes are easy to keep up. Only a photo of the soap at the back door is missing."}, "martha-2": {"files": ["martha-2.jpg"], "note": "We had a power cut on Friday. We kept the fridge closed, moved the milk and threw away one open tray of rice.", "feedback": "You handled the power cut very well, and throwing away the rice was right. Add the time of each reading next week."}, "martha-3": {"files": ["martha-3.jpg"], "note": "Two milk packs were close to the date. We used them first the same morning. Now we check dates before the driver leaves.", "feedback": "Good checks on four deliveries. Milk that is still inside its date is fine to use, so you can tick that last line."}, "martha-4": {"files": ["martha-4.jpg"], "note": "The file is in the kitchen office. First action: a complaints book. Second action: training for the two new helpers.", "feedback": "Very complete, and you were honest about the missing complaints record. Please start that book this week."}}', true );
 
 $ss_choices_for = function ( $questions, $pct ) {
 	$right = (int) round( count( $questions ) * $pct / 100 );
@@ -1617,7 +1654,6 @@ $ss_choices_for = function ( $questions, $pct ) {
 	return $out;
 };
 
-$ss_fb_i = 0;
 foreach ( $ss_learners as $ss_login => $ss_L ) {
 	$ss_uid = wp_insert_user( array( 'user_login' => $ss_login, 'user_pass' => 'SafeServe2026!', 'user_email' => $ss_login . '@safetrade.example', 'first_name' => $ss_L[0], 'last_name' => '(demo learner)', 'display_name' => $ss_L[0] . ' (demo learner)', 'nickname' => $ss_L[0], 'role' => 'subscriber' ) );
 	if ( is_wp_error( $ss_uid ) ) {
@@ -1639,34 +1675,33 @@ foreach ( $ss_learners as $ss_login => $ss_L ) {
 			safetrade_record_attempt( $ss_course_id, $ss_b['quiz'], $ss_b['qq'], $ss_uid, $ss_choices_for( $ss_b['qq'], $ss_pct ), $ss_t + ( 40 + 30 * $ss_k ) * MINUTE_IN_SECONDS );
 		}
 		if ( '' !== $ss_plan[2] ) {
-			$GLOBALS['st_pdf_title'] = 'Demo submission';
-			$ss_sub = wp_insert_post( array( 'post_type' => 'st_submission', 'post_status' => 'publish', 'post_author' => $ss_uid, 'post_title' => $ss_L[0] . ' | Module ' . $ss_n, 'post_date' => wp_date( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ) ) );
-			$ss_pdf = safetrade_build_pdf( array(
-				array( 'fill', 0, 772, 595, 70, 0.09, 0.29, 0.17 ),
-				array( 'text', 50, 800, 18, true, 'Demo submission', true ),
-				array( 'text', 50, 740, 11, false, 'Learner: ' . $ss_L[0] . ' (demo learner), ' . $ss_L[1] ),
-				array( 'text', 50, 720, 11, false, 'Assignment: ' . get_the_title( $ss_b['assign'] ) ),
-				array( 'text', 50, 690, 10, false, 'This file stands in for a learner' . "\u{2019}" . 's photo or PDF upload in the concept demo.' ),
-			) );
-			$ss_att = safetrade_add_media( 'demo_submission_' . $ss_login . '_module_' . $ss_n . '.pdf', $ss_pdf, 'Demo submission', $ss_sub );
+			$ss_work = $ss_samples[ $ss_login . '-' . $ss_n ];
+			$ss_sub  = wp_insert_post( array( 'post_type' => 'st_submission', 'post_status' => 'publish', 'post_author' => $ss_uid, 'post_title' => $ss_L[0] . ' | Module ' . $ss_n, 'post_date' => wp_date( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $ss_t + 2 * $ss_hour ) ) );
+			$ss_atts = array();
+			foreach ( $ss_work['files'] as $ss_file ) {
+				$ss_bytes = (string) @file_get_contents( wp_get_upload_dir()['basedir'] . '/safe-trade-media/samples/' . $ss_file );
+				$ss_att   = $ss_bytes ? safetrade_add_media( 'sample-' . $ss_file, $ss_bytes, 'Sample work, fictional learner', $ss_sub ) : 0;
+				if ( $ss_att ) {
+					$ss_atts[] = $ss_att;
+				}
+			}
 			update_post_meta( $ss_sub, '_st_lesson', $ss_b['assign'] );
-			update_post_meta( $ss_sub, '_st_file', $ss_att );
-			update_post_meta( $ss_sub, '_st_note', 'Demo note: we made the changes on the worksheet and took photos.' );
+			update_post_meta( $ss_sub, '_st_file', $ss_atts[0] ?? 0 );
+			update_post_meta( $ss_sub, '_st_files', $ss_atts );
+			update_post_meta( $ss_sub, '_st_note', $ss_work['note'] );
+			update_post_meta( $ss_sub, '_st_sample', 1 );
 			if ( 'sent' === $ss_plan[2] ) {
 				update_post_meta( $ss_sub, '_st_status', 'submitted' );
 			} else {
 				update_post_meta( $ss_sub, '_st_status', 'graded' );
 				update_post_meta( $ss_sub, '_st_marks', (int) $ss_plan[2] );
-				update_post_meta( $ss_sub, '_st_feedback', $ss_feedback[ $ss_fb_i++ % count( $ss_feedback ) ] );
+				update_post_meta( $ss_sub, '_st_feedback', $ss_work['feedback'] );
 				update_post_meta( $ss_sub, '_st_graded_at', $ss_t + $ss_day );
 			}
-			safetrade_complete_lesson( $ss_b['assign'], $ss_uid, $ss_t + 2 * $ss_hour );
 		}
 		update_user_meta( $ss_uid, '_st_last_seen', $ss_t + 3 * $ss_hour );
 	}
-	if ( 4 === count( $ss_L[3] ) && ! in_array( '', array_column( $ss_L[3], 2 ), true ) && class_exists( '\Tutor\Models\CourseModel' ) && method_exists( '\Tutor\Models\CourseModel', 'mark_course_as_completed' ) ) {
-		\Tutor\Models\CourseModel::mark_course_as_completed( $ss_course_id, $ss_uid );
-	}
+	st_sync_learner( $ss_uid );
 }
 
 /* -------------------------------------------------------------------------

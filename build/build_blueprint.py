@@ -12,6 +12,7 @@ scripts = json.dumps(json.load(open_text(B + '/video_scripts.json')), ensure_asc
 body = body.replace('__KITCHEN_B64__', file_b64('kitchen.webp'))
 body = body.replace('__LOGO_GREEN_B64__', file_b64('meno-logo-green.webp')).replace('__LOGO_WHITE_B64__', file_b64('meno-logo-white.webp'))
 report = open_text(B + '/report.css').read()
+body = body.replace('__SAMPLES_JSON__', php_sq(json.dumps(json.load(open_text(B + '/samples.json')), ensure_ascii=False)))
 body = body.replace('__VIDEO_SCRIPTS_JSON__', php_sq(scripts)).replace('__SITE_CSS__', php_sq(open_text(B + '/site.css').read() + '\n' + report)).replace('__BRAND_CSS__', php_sq(open_text(B + '/brand.css').read())).replace('__STAFF_CSS__', php_sq(open_text(B + '/staff.css').read() + '\n' + report))
 body = body.replace("$ss_astra['body-font-family']               = \"'Poppins', sans-serif\";\n", '')
 tutor_colors = "\n$ss_topt = (array) get_option( 'tutor_option', array() );\n$ss_topt['color_preset_type'] = 'custom';\n$ss_topt['tutor_primary_color'] = '#1f5c36';\n$ss_topt['tutor_primary_hover_color'] = '#174a2b';\nupdate_option( 'tutor_option', $ss_topt );\n"
@@ -27,13 +28,15 @@ def blueprint(base):
         {'step': 'installPlugin', 'pluginData': {'resource': 'wordpress.org/plugins', 'slug': 'tutor'}, 'options': {'activate': True}, 'progress': {'caption': 'Installing Tutor LMS'}},
         {'step': 'mkdir', 'path': '/wordpress/wp-content/mu-plugins'},
         {'step': 'mkdir', 'path': '/wordpress/wp-content/uploads/safe-trade-media/staff'},
+        {'step': 'mkdir', 'path': '/wordpress/wp-content/uploads/safe-trade-media/samples'},
+        {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/course-rules.php', 'data': open_text(D + '/mu-plugin/course-rules.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/learning.php', 'data': open_text(D + '/mu-plugin/learning.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/lighter-pages.php', 'data': open_text(D + '/mu-plugin/lighter-pages.php').read()},
         {'step': 'writeFile', 'path': '/wordpress/wp-content/mu-plugins/safe-trade-tools.php', 'data': mu},
     ]
     for f in media:
         if os.path.isdir(D + '/media/' + f):
-            for g in sorted(os.listdir(D + '/media/' + f)):
+            for g in sorted(n for n in os.listdir(D + '/media/' + f) if not n.endswith('.md')):
                 steps.append({'step': 'writeFile', 'path': '/wordpress/wp-content/uploads/safe-trade-media/%s/%s' % (f, g), 'data': {'resource': 'url', 'url': '%s/%s/%s' % (base, f, g)}})
         else:
             steps.append({'step': 'writeFile', 'path': '/wordpress/wp-content/uploads/safe-trade-media/' + f, 'data': {'resource': 'url', 'url': '%s/%s' % (base, f)}})

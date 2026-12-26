@@ -471,7 +471,8 @@ function st_sub_files_html( $sub_id ) {
 			continue;
 		}
 		if ( wp_attachment_is_image( $att ) ) {
-			$thumb    = wp_get_attachment_image_url( $att, 'medium' );
+			// Learners pay for their data, so their page gets the smaller preview.
+			$thumb    = wp_get_attachment_image_url( $att, current_user_can( 'st_view_reports' ) ? 'medium' : 'thumbnail' );
 			$photos[] = array( $att, $url, $thumb ? $thumb : $url );
 		} else {
 			$docs[] = '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( st_file_label( $att ) ) . '</a>';
@@ -489,6 +490,9 @@ function st_sub_files_html( $sub_id ) {
 	}
 	if ( $docs ) {
 		$out .= '<p>' . implode( '<br>', $docs ) . '</p>';
+	}
+	if ( $out && get_post_meta( $sub_id, '_st_sample', true ) ) {
+		$out .= '<p class="st-small">Sample work from a fictional learner.</p>';
 	}
 	return $out;
 }
@@ -519,7 +523,7 @@ add_shortcode(
 		}
 		$mine = st_submissions( array( 'user' => get_current_user_id(), 'lesson' => $lesson_id ) );
 		if ( $mine ) {
-			$latest = st_assessment( $mine[0] );
+			$latest = st_assessment( st_deciding_submission( $mine ) );
 			if ( 'resubmit' === $latest['key'] ) {
 				echo '<p class="st-err st-resubmit" role="alert"><strong>Resubmission required.</strong> Your latest mark is ' . (int) $latest['marks'] . ' of ' . (int) $latest['total'] . ' and the pass mark is ' . (int) $latest['pass'] . '. Read the feedback, then upload an improved version below.</p>';
 			}
@@ -717,12 +721,8 @@ add_action(
 		update_post_meta( $sub, '_st_note', sanitize_textarea_field( wp_unslash( $_POST['st_note'] ?? '' ) ) );
 		update_post_meta( $sub, '_st_status', 'submitted' );
 		update_user_meta( $user->ID, '_st_last_seen', time() );
-		// Submitting completes the assignment step in the course.
-		if ( class_exists( '\Tutor\Models\LessonModel' ) && method_exists( '\Tutor\Models\LessonModel', 'mark_lesson_complete' ) ) {
-			\Tutor\Models\LessonModel::mark_lesson_complete( $lesson_id, $user->ID );
-		} elseif ( function_exists( 'tutor_utils' ) && method_exists( tutor_utils(), 'mark_lesson_complete' ) ) {
-			tutor_utils()->mark_lesson_complete( $lesson_id, $user->ID );
-		}
+		// Sending work does not complete the assignment. It counts once staff mark it at or above the pass mark.
+		st_sync_learner( $user->ID );
 		wp_safe_redirect( add_query_arg( 'st_submitted', count( $atts ), $back ) . '#st-assign' );
 		exit;
 	}
@@ -747,6 +747,7 @@ add_action(
 		update_post_meta( $sid, '_st_status', 'graded' );
 		update_post_meta( $sid, '_st_graded_by', get_current_user_id() );
 		update_post_meta( $sid, '_st_graded_at', time() );
+		st_sync_learner( (int) $sub->post_author );
 		$back = wp_get_referer() ? wp_get_referer() : home_url( '/' );
 		wp_safe_redirect( add_query_arg( 'st_msg', 'graded', remove_query_arg( 'st_msg', $back ) ) . '#st-assignments' );
 		exit;
@@ -814,14 +815,17 @@ function st_report() {
 		if ( ! $user ) {
 			continue;
 		}
+		$prog        = st_progress_of( $uid, $course_id );
 		$enrolled_ts = (int) strtotime( $e->post_date_gmt . ' UTC' );
 		$last        = max( $enrolled_ts, (int) get_user_meta( $uid, '_st_last_seen', true ) );
 		$r           = array(
 			'user'      => $user,
 			'enrolled'  => $enrolled_ts,
-			'percent'   => (int) tutor_utils()->get_course_completed_percent( $course_id, $uid ),
-			'lessons'   => 0,
-			'lessons_t' => 0,
+			'percent'   => $prog['percent'],
+			'done'      => $prog['done'],
+			'total'     => $prog['total'],
+			'started'   => $prog['started'],
+			'passed'    => array( 'quizzes' => 0, 'assignments' => 0 ),
 			'time'      => array(),
 			'quiz'      => array(),
 			'mod_done'  => array(),
@@ -829,11 +833,15 @@ function st_report() {
 			'graded'    => 0,
 			'waiting'   => 0,
 		);
-		$latest = array();
-		foreach ( st_submissions( array( 'user' => $uid ) ) as $s ) {
-			$latest[ (int) get_post_meta( $s->ID, '_st_lesson', true ) ] ??= st_assessment( $s )['key'];
+		$r['assess'] = array();
+		foreach ( $prog['items'] as $id => $it ) {
+			if ( $it['assess'] ) {
+				$r['assess'][ $id ] = $it['assess']['key'];
+			}
+			if ( 'done' === $it['state'] && 'lessons' !== $it['type'] ) {
+				++$r['passed'][ $it['type'] ];
+			}
 		}
-		$r['assess'] = $latest;
 		$attempts = $wpdb->get_results( $wpdb->prepare( "SELECT quiz_id, total_marks, earned_marks, attempt_ended_at FROM {$wpdb->prefix}tutor_quiz_attempts WHERE user_id = %d AND course_id = %d AND attempt_status != %s", $uid, $course_id, 'attempt_started' ) );
 		$best     = array();
 		foreach ( $attempts as $a ) {
@@ -850,26 +858,12 @@ function st_report() {
 				}
 			}
 			$r['quiz'][ $m['n'] ] = $q;
-			$done                 = true;
-			foreach ( array_merge( $m['lessons'], $m['assignments'] ) as $lid ) {
-				++$r['lessons_t'];
-				$ts = st_tutor_ts( get_user_meta( $uid, '_tutor_completed_lesson_id_' . $lid, true ) );
-				if ( $ts ) {
-					++$r['lessons'];
-					$last = max( $last, $ts );
-				} else {
-					$done = false;
-				}
+			foreach ( $m['lessons'] as $lid ) {
+				$last = max( $last, st_tutor_ts( get_user_meta( $uid, '_tutor_completed_lesson_id_' . $lid, true ) ) );
 			}
-			foreach ( $m['quizzes'] as $qid ) {
-				if ( ! isset( $best[ $qid ] ) ) {
-					$done = false;
-				}
-			}
-			foreach ( $m['assignments'] as $aid ) {
-				if ( 'resubmit' === ( $latest[ $aid ] ?? '' ) ) {
-					$done = false;
-				}
+			$done = true;
+			foreach ( $prog['items'] as $it ) {
+				$done = $done && ( $it['module'] !== $m['n'] || 'done' === $it['state'] );
 			}
 			$r['mod_done'][ $m['n'] ] = $done;
 		}
@@ -901,7 +895,7 @@ function st_report() {
 			++$summary['assess'][ $key ];
 		}
 		$p = (int) $r['percent'];
-		++$summary['bands'][ $p >= 100 ? 3 : ( $p >= 50 ? 2 : ( $p > 0 ? 1 : 0 ) ) ];
+		++$summary['bands'][ $p >= 100 ? 3 : ( $p >= 50 ? 2 : ( $r['started'] ? 1 : 0 ) ) ];
 	}
 	foreach ( $modules as $m ) {
 		$scores = array_filter( array_map( function ( $r ) use ( $m ) { return $r['quiz'][ $m['n'] ]; }, $rows ), function ( $v ) { return null !== $v; } );
@@ -933,7 +927,7 @@ function st_date( $ts ) {
 }
 
 function st_csv_columns( $modules ) {
-	$cols = array( 'Learner name', 'Username', 'Email', 'Course', 'Enrolled date (' . st_tz_label() . ')', 'Lessons completed', 'Total lessons', 'Percent complete', 'Course completed' );
+	$cols = array( 'Learner name', 'Username', 'Email', 'Course', 'Enrolled date (' . st_tz_label() . ')', 'Activities done', 'Total activities', 'Percent complete', 'Course completed' );
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' time (minutes)';
 	}
@@ -941,11 +935,11 @@ function st_csv_columns( $modules ) {
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' quiz best score (%)';
 	}
-	return array_merge( $cols, array( 'Quizzes attempted', 'Assignments submitted', 'Assignments marked', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')' ) );
+	return array_merge( $cols, array( 'Quizzes attempted', 'Quizzes passed', 'Assignments submitted', 'Assignments marked', 'Assignments passed', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')' ) );
 }
 
 function st_csv_row( $r, $modules ) {
-	$row = array( $r['user']->display_name, $r['user']->user_login, $r['user']->user_email, get_the_title( st_course_id() ), st_date( $r['enrolled'] ), $r['lessons'], $r['lessons_t'], $r['percent'], $r['percent'] >= 100 ? 'Yes' : 'No' );
+	$row = array( $r['user']->display_name, $r['user']->user_login, $r['user']->user_email, get_the_title( st_course_id() ), st_date( $r['enrolled'] ), $r['done'], $r['total'], $r['percent'], $r['percent'] >= 100 ? 'Yes' : 'No' );
 	foreach ( $modules as $m ) {
 		$row[] = st_minutes( $r['time'][ $m['n'] ] );
 	}
@@ -955,7 +949,7 @@ function st_csv_row( $r, $modules ) {
 		$row[] = null === $r['quiz'][ $m['n'] ] ? '' : $r['quiz'][ $m['n'] ];
 		$att  += null === $r['quiz'][ $m['n'] ] ? 0 : 1;
 	}
-	return array_merge( $row, array( $att, $r['sub'], $r['graded'], $r['waiting'], st_date( $r['last'] ) ) );
+	return array_merge( $row, array( $att, $r['passed']['quizzes'], $r['sub'], $r['graded'], $r['passed']['assignments'], $r['waiting'], st_date( $r['last'] ) ) );
 }
 
 function st_csv_safe( $v ) {
@@ -1240,14 +1234,14 @@ function st_staff_charts( $s, $rows = array(), $modules = array() ) {
 
 	$out  = '<div class="st-donuts">';
 	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $comp_pct, 'Completion rate' )
-		. '<figcaption class="st-donut-meta"><h3>Completion rate</h3><p>' . (int) $s['completed'] . ' of ' . (int) $s['enrolled'] . ' enrolled learners completed all four modules</p></figcaption></figure>';
+		. '<figcaption class="st-donut-meta"><h3>Completion rate</h3><p>' . (int) $s['completed'] . ' of ' . (int) $s['enrolled'] . ' enrolled learners passed all four modules</p></figcaption></figure>';
 	$out .= '<figure class="st-chart st-donut-card">' . st_donut( $avg_pct, 'Average learner progress' )
-		. '<figcaption class="st-donut-meta"><h3>Average learner progress</h3><p>Mean share of course activities finished across all ' . (int) $s['enrolled'] . ' enrolled learners</p></figcaption></figure>';
+		. '<figcaption class="st-donut-meta"><h3>Average learner progress</h3><p>Lessons complete, quizzes passed and assignments passed, averaged over all ' . (int) $s['enrolled'] . ' enrolled learners</p></figcaption></figure>';
 	$out .= '</div>';
 
 	$out .= '<div class="st-charts">';
 
-	$out .= '<figure class="st-chart"><figcaption><h3>Module completion rates</h3><p>Share of enrolled learners who finished each module</p></figcaption><ul class="st-hbars">';
+	$out .= '<figure class="st-chart"><figcaption><h3>Module completion rates</h3><p>Share of enrolled learners who passed everything in each module</p></figcaption><ul class="st-hbars">';
 	foreach ( $mods as $m ) {
 		$v    = $pct( $m['done_rate'] );
 		$out .= '<li><span class="st-hbars__label">Module ' . (int) $m['n'] . '</span><span class="st-hbars__val">' . $v . '%</span><span class="st-hbars__track" aria-hidden="true"><span style="width:' . $v . '%"></span></span></li>';
@@ -1320,9 +1314,9 @@ function st_render_staff_area() {
 	$not_started = 0;
 	$needs_att = array();
 	foreach ( $rep['rows'] as $r ) {
-		if ( $r['percent'] > 0 && $r['percent'] < 100 ) {
+		if ( $r['started'] && $r['percent'] < 100 ) {
 			++$in_prog;
-		} elseif ( $r['percent'] <= 0 ) {
+		} elseif ( ! $r['started'] ) {
 			++$not_started;
 		}
 		$low_q = false;
@@ -1337,7 +1331,9 @@ function st_render_staff_area() {
 		}
 		if ( $r['waiting'] > 0 ) {
 			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => (int) $r['waiting'] . ' assignment awaiting review', 'cta' => 'Review', 'href' => '#st-assignments', 'urgent' => true );
-		} elseif ( 0 === (int) $r['percent'] ) {
+		} elseif ( in_array( 'resubmit', $r['assess'], true ) ) {
+			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Assignment sent back, waiting for the learner', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => false );
+		} elseif ( ! $r['started'] ) {
 			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Enrolled but has not started yet', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => false );
 		} elseif ( $low_q ) {
 			$needs_att[] = array( 'name' => $r['user']->display_name, 'reason' => 'Quiz score below 70% pass mark', 'cta' => 'View learner', 'href' => '#st-learners', 'urgent' => true );
@@ -1483,8 +1479,8 @@ function st_render_staff_area() {
 		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
 		$low_q = false;
 		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
-		$att_flag = ( $r['waiting'] > 0 || 0 === (int) $r['percent'] || $low_q ) ? '1' : '0';
-		$bucket   = $r['percent'] >= 100 ? 'completed' : ( 0 === (int) $r['percent'] ? 'not-started' : 'progress' );
+		$att_flag = ( $r['waiting'] > 0 || ! $r['started'] || $low_q || in_array( 'resubmit', $r['assess'], true ) ) ? '1' : '0';
+		$bucket   = $r['percent'] >= 100 ? 'completed' : ( $r['started'] ? 'progress' : 'not-started' );
 	?>
 		<tr data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
 		<td><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><br><span class="st-small"><?php echo esc_html( $biz ); ?></span></td>
@@ -1492,7 +1488,7 @@ function st_render_staff_area() {
 		<td><span class="st-bar"><span style="width:<?php echo (int) $r['percent']; ?>%"></span></span> <?php echo (int) $r['percent']; ?>%</td>
 		<?php foreach ( $rep['modules'] as $m ) : ?><td><?php echo (int) st_minutes( $r['time'][ $m['n'] ] ?? 0 ); ?> min</td><?php endforeach; ?>
 		<?php foreach ( $rep['modules'] as $m ) : $q = $r['quiz'][ $m['n'] ] ?? null; ?><td><?php echo null === $q ? '<span class="st-small">not yet</span>' : (int) $q . '%'; ?></td><?php endforeach; ?>
-		<td><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></td>
+		<td><?php echo (int) $r['sub']; ?> sent, <?php echo (int) $r['passed']['assignments']; ?> passed<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></td>
 		<td><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : '<span class="st-small">not yet</span>'; ?></td>
 		</tr>
 	<?php endforeach; ?>
@@ -1503,8 +1499,8 @@ function st_render_staff_area() {
 		$biz = get_user_meta( $r['user']->ID, '_st_business', true );
 		$low_q = false;
 		foreach ( $rep['modules'] as $m ) { $mn = (int) $m['n']; if ( isset( $r['quiz'][ $mn ] ) && null !== $r['quiz'][ $mn ] && (int) $r['quiz'][ $mn ] < 70 ) { $low_q = true; } }
-		$att_flag = ( $r['waiting'] > 0 || 0 === (int) $r['percent'] || $low_q ) ? '1' : '0';
-		$bucket   = $r['percent'] >= 100 ? 'completed' : ( 0 === (int) $r['percent'] ? 'not-started' : 'progress' );
+		$att_flag = ( $r['waiting'] > 0 || ! $r['started'] || $low_q || in_array( 'resubmit', $r['assess'], true ) ) ? '1' : '0';
+		$bucket   = $r['percent'] >= 100 ? 'completed' : ( $r['started'] ? 'progress' : 'not-started' );
 	?>
 		<article class="st-learner-card" data-name="<?php echo esc_attr( strtolower( $r['user']->display_name ) ); ?>" data-search="<?php echo esc_attr( strtolower( $r['user']->display_name . ' ' . $biz ) ); ?>" data-pct="<?php echo (int) $r['percent']; ?>" data-last="<?php echo (int) $r['last']; ?>" data-att="<?php echo $att_flag; ?>" data-bucket="<?php echo esc_attr( $bucket ); ?>">
 			<div class="st-learner-card__head"><strong><?php echo esc_html( $r['user']->display_name ); ?></strong><span class="st-learner-card__pct"><?php echo (int) $r['percent']; ?>%</span></div>
@@ -1512,7 +1508,7 @@ function st_render_staff_area() {
 			<?php echo st_progress( $r['percent'], 'Progress' ); // phpcs:ignore ?>
 			<dl>
 				<dt>Enrolled</dt><dd><?php echo esc_html( wp_date( 'j M', $r['enrolled'] ) ); ?></dd>
-				<dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
+				<dt>Assignments</dt><dd><?php echo (int) $r['sub']; ?> sent, <?php echo (int) $r['passed']['assignments']; ?> passed<?php echo $r['waiting'] ? ', ' . (int) $r['waiting'] . ' to mark' : ''; ?></dd>
 				<dt>Last active</dt><dd><?php echo $r['last'] ? esc_html( wp_date( 'j M H:i', $r['last'] ) ) : 'Not yet'; ?></dd>
 			</dl>
 			<details><summary>Time and quiz per module</summary>
