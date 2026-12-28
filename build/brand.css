@@ -483,3 +483,26 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 }
 .tutor-course-details-page .tutor-accordion-item-header{display:flex!important;align-items:center;width:100%!important;box-sizing:border-box;}
 @media (max-width:760px){.tutor-course-details-page .tutor-accordion-item-header{font-size:17px!important;line-height:1.35!important;}}
+
+/* Meno home and the handover pack. */
+.st-block{margin:0 0 40px;max-width:860px;}
+.st-actions--big a.st-btn:first-child{min-height:60px;padding:0 28px;font-size:1.15rem;}
+.st-soon,.st-state{display:inline-block;padding:3px 11px;border-radius:99px;font-size:.82rem;font-weight:650;line-height:1.5;background:#fdf1d8;color:#6b4708;}
+.st-state{background:#eef1ef;color:#33463b;}
+.st-state--now{background:var(--st-mint);color:var(--st-deep);}
+.st-state--todo{background:#fdf1d8;color:#6b4708;}
+.st-steps{margin:0 0 20px;padding-left:1.3em;}
+.st-steps li{margin:0 0 10px;}
+.st-contact{margin:0 0 18px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);background:#fff;}
+.st-contact>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:14px 18px;}
+.st-contact>div+div{border-top:1px solid var(--st-border);}
+.st-contact dt{font-weight:650;margin:0;}.st-contact dd{margin:0;}
+.st-demo-note a{display:inline-flex;align-items:center;min-height:44px;}
+.st-pack.st-pack.st-pack{list-style:none;margin:0 0 40px;padding:0;display:grid;gap:14px;}
+.st-pack__item{margin:0;padding:18px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);background:#fff;}
+.st-pack__item h3{margin:0 0 8px;font-size:1.15rem;}
+.st-pack__item p{margin:10px 0 0;}
+.st-pack__item .st-btn{margin-top:14px;}
+.st-costs{width:100%;}.st-costs th,.st-costs td{text-align:left;vertical-align:top;}
+@media (min-width:800px){.st-pack{grid-template-columns:1fr 1fr;}}
+.st-pack+.st-block{margin-top:44px;}

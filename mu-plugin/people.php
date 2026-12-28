@@ -125,7 +125,7 @@ function st_staff_said() {
 	$user = empty( $d['user'] ) ? false : get_userdata( $d['user'] );
 	if ( $user && ! empty( $d['pass'] ) ) {
 		$login = st_login_name( $user );
-		$share = 'Hello ' . $user->first_name . ', this is your login for the SAFE TRADE food safety course.' . "\n" . home_url( '/' ) . "\n" . 'Log in with: ' . $login . "\n" . 'Password: ' . $d['pass'] . "\n" . 'You can change the password under My account.';
+		$share = 'Hello ' . $user->first_name . ', this is your login for the SAFE TRADE food safety course.' . "\n" . st_learning_url() . "\n" . 'Log in with: ' . $login . "\n" . 'Password: ' . $d['pass'] . "\n" . 'You can change the password under My account.';
 		$out  .= '<dl class="st-login"><dt>Log in with</dt><dd>' . esc_html( $login ) . '</dd><dt>Password</dt><dd><code>' . esc_html( $d['pass'] ) . '</code></dd></dl>'
 			. '<p class="st-said__do"><button type="button" class="st-btn" data-share="' . esc_attr( $share ) . '">Send to learner</button></p>'
 			. '<p class="st-small">Shown only this once. Send it to the learner privately.</p>';

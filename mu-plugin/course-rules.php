@@ -88,7 +88,7 @@ function st_next_step( $progress ) {
 }
 
 function st_step_url( $it ) {
-	return $it ? get_permalink( $it['id'] ) . ( 'resubmit' === $it['state'] ? '#st-assign' : '' ) : home_url( '/' );
+	return $it ? get_permalink( $it['id'] ) . ( 'resubmit' === $it['state'] ? '#st-assign' : '' ) : st_learning_url();
 }
 
 // Tutor's own percentage (course page, lesson list, its reports) becomes ours.
@@ -152,7 +152,7 @@ add_action(
 			return;
 		}
 		$next = st_after_lesson( $uid, (int) $lesson_id );
-		wp_safe_redirect( $next ? st_step_url( $next ) : home_url( '/' ) );
+		wp_safe_redirect( $next ? st_step_url( $next ) : st_learning_url() );
 		exit;
 	},
 	999,
@@ -207,7 +207,7 @@ add_filter(
 add_action(
 	'template_redirect',
 	function () {
-		if ( ! function_exists( 'tutor' ) || ! is_user_logged_in() || ! ( is_front_page() || is_singular( array( tutor()->course_post_type, tutor()->lesson_post_type, tutor()->quiz_post_type ) ) ) ) {
+		if ( ! function_exists( 'tutor' ) || ! is_user_logged_in() || ! ( st_is_learning_page() || is_singular( array( tutor()->course_post_type, tutor()->lesson_post_type, tutor()->quiz_post_type ) ) ) ) {
 			return;
 		}
 		if ( tutor_utils()->is_enrolled( st_course_id(), get_current_user_id() ) ) {
@@ -265,8 +265,39 @@ function st_keeps_tutor_dashboard() {
 }
 
 function st_home_for( $user ) {
-	return user_can( $user, 'st_view_reports' ) ? home_url( '/staff-area/' ) : home_url( '/' );
+	return user_can( $user, 'st_view_reports' ) ? home_url( '/staff-area/' ) : st_learning_url();
 }
+
+/** The SAFE TRADE page: the course introduction for visitors, My learning for a learner who is logged in. */
+function st_learning_url( $view = '' ) {
+	$url = home_url( '/safe-trade/' );
+	return $view ? add_query_arg( 'learning', $view, $url ) : $url;
+}
+function st_is_learning_page() {
+	return is_page( 'safe-trade' );
+}
+
+// Learners who open the site address go straight to My learning. "Meno home" in their menu still opens Meno's own page.
+add_action(
+	'template_redirect',
+	function () {
+		if ( ! is_front_page() || ! is_user_logged_in() ) {
+			return;
+		}
+		$view = sanitize_key( $_GET['learning'] ?? '' ); // phpcs:ignore
+		if ( $view ) { // Links from before My learning moved.
+			$to = add_query_arg( array_filter( array( 'st_pw' => sanitize_key( $_GET['st_pw'] ?? '' ) ) ), st_learning_url( $view ) ); // phpcs:ignore
+		} elseif ( ! current_user_can( 'st_view_reports' ) && ! st_keeps_tutor_dashboard() && 'home' !== ( $_GET['view'] ?? '' ) ) { // phpcs:ignore
+			$to = st_learning_url();
+		} else {
+			return;
+		}
+		nocache_headers();
+		wp_safe_redirect( $to );
+		exit;
+	},
+	1
+);
 
 add_filter(
 	'tutor_dashboard_url',
@@ -274,7 +305,7 @@ add_filter(
 		if ( is_admin() || st_keeps_tutor_dashboard() ) {
 			return $url;
 		}
-		return 'retrieve-password' === trim( (string) $sub, '/' ) ? wp_lostpassword_url() : home_url( '/' );
+		return 'retrieve-password' === trim( (string) $sub, '/' ) ? wp_lostpassword_url() : st_learning_url();
 	},
 	99,
 	2
@@ -302,7 +333,7 @@ add_action(
 		if ( 'retrieve-password' === $sub && ! is_user_logged_in() ) {
 			$to = wp_lostpassword_url();
 		} else {
-			$to = is_user_logged_in() ? st_home_for( wp_get_current_user() ) : wp_login_url( home_url( '/' ) );
+			$to = is_user_logged_in() ? st_home_for( wp_get_current_user() ) : wp_login_url( st_learning_url() );
 		}
 		wp_safe_redirect( $to );
 		exit;
@@ -318,7 +349,7 @@ add_filter(
 			return $to;
 		}
 		$asked = (string) $asked;
-		$plain = '' === $asked || 0 === strpos( $asked, admin_url() ) || untrailingslashit( $asked ) === untrailingslashit( home_url() );
+		$plain = '' === $asked || 0 === strpos( $asked, admin_url() ) || in_array( untrailingslashit( $asked ), array( untrailingslashit( home_url() ), untrailingslashit( st_learning_url() ) ), true );
 		return $plain ? st_home_for( $user ) : $to;
 	},
 	99,
@@ -329,7 +360,7 @@ add_action(
 	function () {
 		global $pagenow;
 		if ( ! wp_doing_ajax() && 'admin-post.php' !== $pagenow && is_user_logged_in() && ! current_user_can( 'edit_posts' ) && ! current_user_can( 'st_view_reports' ) && ! st_keeps_tutor_dashboard() ) {
-			wp_safe_redirect( home_url( '/' ) );
+			wp_safe_redirect( st_learning_url() );
 			exit;
 		}
 	},
@@ -340,23 +371,37 @@ add_action(
 add_filter(
 	'wp_nav_menu_objects',
 	function ( $items ) {
-		$account = home_url( '/?learning=account' );
+		$account = st_learning_url( 'account' );
+		$learner = is_user_logged_in() && ! current_user_can( 'st_view_reports' ) && ! st_keeps_tutor_dashboard();
+		$items   = array_filter(
+			$items,
+			function ( $item ) use ( $learner ) {
+				// Learners get the course itself. Staff get their own pages instead of the introduction to the course.
+				return $learner || ! ( 'Course' === $item->title || ( 'About' === $item->title && is_user_logged_in() ) );
+			}
+		);
 		$last    = null;
 		foreach ( $items as $item ) {
-			if ( 'My learning' === $item->title && ( ! is_user_logged_in() || ( current_user_can( 'st_view_reports' ) && ! current_user_can( 'manage_options' ) ) ) ) {
-				$item->title = 'Home'; // Only learners have a My learning.
+			if ( $learner && 'SAFE TRADE' === $item->title ) {
+				$item->title      = 'My learning';
+				$item->menu_order = 0;
+			} elseif ( $learner && untrailingslashit( $item->url ) === untrailingslashit( home_url() ) ) {
+				$item->title      = 'Meno home';
+				$item->url        = home_url( '/?view=home' );
+				$item->menu_order = 90;
 			}
 			if ( untrailingslashit( $item->url ) === untrailingslashit( $account ) ) {
 				if ( is_user_logged_in() ) {
 					$last          = clone $item;
-					$is_here       = is_front_page() && 'account' === sanitize_key( $_GET['learning'] ?? '' ); // phpcs:ignore
+					$is_here       = st_is_learning_page() && 'account' === sanitize_key( $_GET['learning'] ?? '' ); // phpcs:ignore
 					$item->classes = array_diff( (array) $item->classes, array( 'current-menu-item' ) );
 					if ( $is_here ) {
 						$item->classes[] = 'current-menu-item';
 					}
 				} else {
-					$item->title = 'Log in';
-					$item->url   = wp_login_url( home_url( '/' ) );
+					$item->title      = 'Log in';
+					$item->menu_order = 95;
+					$item->url   = wp_login_url( st_learning_url() );
 				}
 			}
 		}
@@ -366,9 +411,10 @@ add_filter(
 			$last->title      = 'Log out';
 			$last->url        = wp_logout_url( home_url( '/' ) );
 			$last->classes    = array( 'menu-item', 'st-logout' );
-			$last->menu_order = count( $items ) + 1;
+			$last->menu_order = 99;
 			$items[]          = $last;
 		}
+		usort( $items, function ( $a, $b ) { return $a->menu_order <=> $b->menu_order; } );
 		return $items;
 	},
 	20
@@ -393,7 +439,7 @@ function st_account_page() {
 	<div class="academy">
 	  <header class="ac-head"><div><small>SAFE TRADE &nbsp; / &nbsp; My account</small><h1><?php echo esc_html( $user->display_name ); ?></h1></div></header>
 	  <p class="ac-lead">Username: <strong><?php echo esc_html( $user->user_login ); ?></strong><?php foreach ( array_filter( array( 'Cellphone' => st_phone_show( get_user_meta( $user->ID, '_st_phone', true ) ), 'Email' => $user->user_email ) ) as $k => $v ) : ?><br><?php echo $k; // phpcs:ignore ?>: <strong><?php echo esc_html( $v ); ?></strong><?php endforeach; ?><?php if ( $biz ) : ?><br><?php echo esc_html( $biz ); ?><?php endif; ?></p>
-	  <p class="ac-acct"><a class="st-btn" href="<?php echo esc_url( $home ); ?>"><?php echo home_url( '/' ) === $home ? 'Back to My learning' : 'Open the staff area'; ?></a>
+	  <p class="ac-acct"><a class="st-btn" href="<?php echo esc_url( $home ); ?>"><?php echo st_learning_url() === $home ? 'Back to My learning' : 'Open the staff area'; ?></a>
 	  <a class="st-btn st-btn--light" href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>">Log out</a></p>
 	  <h2 id="st-pw">Change your password</h2>
 	  <?php if ( $err ) : ?><p class="st-err" role="alert"><?php echo esc_html( $err ); ?></p><?php endif; ?>
@@ -425,7 +471,7 @@ add_action(
 			wp_set_password( $new, $user->ID );
 			wp_set_auth_cookie( $user->ID, true );
 		}
-		wp_safe_redirect( home_url( '/?learning=account&st_pw=' . $say . '#st-pw' ) );
+		wp_safe_redirect( add_query_arg( 'st_pw', $say, st_learning_url( 'account' ) ) . '#st-pw' );
 		exit;
 	}
 );

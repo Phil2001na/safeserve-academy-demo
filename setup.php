@@ -753,7 +753,7 @@ foreach ( $ss_modules as $ss_n => $ss_m ) {
  * ---------------------------------------------------------------------- */
 
 $ss_course_url    = get_permalink( $ss_course_id );
-$ss_account_url   = home_url( '/?learning=account' );
+$ss_account_url   = home_url( '/safe-trade/?learning=account' );
 $ss_html          = function ( $html ) {
 	return "<!-- wp:html -->\n{$html}\n<!-- /wp:html -->\n\n";
 };
@@ -781,12 +781,13 @@ foreach ( $ss_modules as $ss_n => $ss_m ) {
         . '<span class="st-card__desc">' . esc_html( $ss_skills[ $ss_n ] ) . '</span>'
         . '<span class="st-card__meta">30 min <span aria-hidden="true">&#8594;</span></span></a>';
 }
-$ss_home_content =
-    $ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">Meno &nbsp; / &nbsp; SAFE TRADE</p>'
+$ss_trade_url     = home_url( '/safe-trade/' );
+$ss_trade_content =
+    $ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">SAFE TRADE</p>'
         . '<h1 class="st-hero__title">Food safety for your business</h1>'
         . '<p class="st-hero__lead">From washing produce to serving customers, practise safe food handling in your own kitchen. A short course for small food businesses in Namibia.</p>'
         . '<div class="st-actions"><a class="st-btn" href="' . esc_url( $ss_course_url ) . '">Start course &nbsp; &#8594;</a>'
-        . '<a class="st-btn st-btn--ghost" href="' . esc_url( wp_login_url( home_url( '/' ) ) ) . '">Log in</a></div></div>'
+        . '<a class="st-btn st-btn--ghost" href="' . esc_url( wp_login_url( $ss_trade_url ) ) . '">Log in</a></div></div>'
         . ( $ss_photo ? '<img class="st-photo" src="' . esc_url( wp_get_attachment_url( $ss_photo ) ) . '" alt="A cook rinses tomatoes under running water" width="900" height="900" fetchpriority="high">' : '' ) . '</section>' )
     . $ss_html( '<h2 class="st-h2">Your four modules</h2><p class="st-subtitle">Allow about 30 minutes each for the video, worksheet, quiz and assignment. The course covers the World Health Organization&#8217;s Five Keys to Safer Food.</p><div class="st-cards">' . $ss_cards . '</div>' )
 	. $ss_html( '<section class="st-features"><h2 class="st-h2">Built for phones and slow data</h2><div class="st-feature-grid">'
@@ -798,6 +799,51 @@ $ss_home_content =
 	. $ss_html( '<section class="st-staff-teaser"><div><h2 class="st-h2">For Meno staff</h2><p>Enrol learners, review assignments and see who needs support. Download a spreadsheet of progress, quiz scores and time spent on each module.</p></div><p><a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area</a></p></section>' )
 	. $ss_html( '<p class="st-demo-note">This is a concept demo. The lessons are sample content written from the WHO Five Keys to Safer Food, and the learners are fictional demo accounts. <a href="' . esc_url( home_url( '/demo-guide/' ) ) . '">See how this demo covers the SAFE TRADE brief</a>.</p>' );
 
+// Meno's own front page. Only what Meno has already told us goes here; the rest is marked as still to come.
+$ss_soon         = '<span class="st-soon">To come from Meno</span>';
+$ss_home_content =
+	$ss_html( '<section class="st-hero"><div class="st-hero__text"><p class="st-eyebrow">Meno Safe &amp; Sustainable Foods</p>'
+		. '<h1 class="st-hero__title">Safe food from small businesses</h1>'
+		. '<p class="st-hero__lead">Meno runs SAFE TRADE, practical food safety training for small food businesses in Namibia. You learn on your own phone, in your own kitchen or stall.</p>'
+		. '<div class="st-actions st-actions--big"><a class="st-btn" href="' . esc_url( $ss_trade_url ) . '">Open SAFE TRADE &nbsp; &#8594;</a>'
+		. '<a class="st-btn st-btn--ghost" href="' . esc_url( wp_login_url( $ss_trade_url ) ) . '">Log in</a></div></div>'
+		. ( $ss_photo ? '<img class="st-photo" src="' . esc_url( wp_get_attachment_url( $ss_photo ) ) . '" alt="A cook rinses tomatoes under running water" width="900" height="900" fetchpriority="high">' : '' ) . '</section>' )
+	. $ss_html( '<section class="st-block" id="who"><h2 class="st-h2">Who we are</h2><p>Meno Safe &amp; Sustainable Foods helps small food businesses in Namibia handle food safely. Owners and staff learn at their own pace and put each lesson into practice the same day.</p>'
+		. '<p class="st-demo-note">Meno&#8217;s own story, team and photos go here. ' . $ss_soon . '</p></section>' )
+	. $ss_html( '<section class="st-block"><h2 class="st-h2">How SAFE TRADE works</h2><ol class="st-steps"><li><strong>Learn.</strong> Watch a short video or read the lesson.</li><li><strong>Practise.</strong> Use the worksheet where you work and send photos of what you did.</li><li><strong>Get feedback.</strong> Meno&#8217;s team marks your work and confirms when you have finished.</li></ol>'
+		. '<p><a class="st-btn st-btn--light" href="' . esc_url( home_url( '/about/' ) ) . '">More about SAFE TRADE</a></p></section>' )
+	. $ss_html( '<section class="st-block" id="contact"><h2 class="st-h2">Contact Meno</h2><dl class="st-contact"><div><dt>Phone and WhatsApp</dt><dd>' . $ss_soon . '</dd></div><div><dt>Email</dt><dd>' . $ss_soon . '</dd></div><div><dt>Office</dt><dd>' . $ss_soon . '</dd></div></dl>'
+		. '<p>Already on the course and forgot your password? Ask Meno&#8217;s team for a new one.</p></section>' )
+	. $ss_html( '<p class="st-demo-note">This is a concept demo, not Meno&#8217;s official website. <a href="' . esc_url( home_url( '/demo-guide/' ) ) . '">Demo guide</a> &nbsp; <a href="' . esc_url( home_url( '/handover/' ) ) . '">Handover pack</a></p>' );
+
+// What Meno receives at the end. Say plainly what can be tried now and what does not exist yet.
+$ss_tag_now  = '<span class="st-state st-state--now">Try it in this demo</span>';
+$ss_tag_then = '<span class="st-state">Made at handover</span>';
+$ss_tag_todo = '<span class="st-state st-state--todo">Still to come</span>';
+$ss_pack = array(
+	array( 'Administrator access', $ss_tag_now, 'Full control of the website and the course: pages, lessons, accounts and settings. Meno&#8217;s team also gets staff accounts for daily work, without full administrator rights.', '' ),
+	array( 'Full backup', $ss_tag_then, 'A copy of all the website&#8217;s files and its database, so the site can be restored or moved to another host.', '' ),
+	array( 'Course materials', $ss_tag_now, 'One ZIP file with the lessons, quizzes, worksheets, videos and captions, for STREAMING or for safe keeping. Staff download it under Reports.', '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/staff-area/#st-exports' ) ) . '">Open Reports</a>' ),
+	array( 'Course data', $ss_tag_now, 'A spreadsheet (CSV) with each learner&#8217;s progress, quiz scores, time spent and assignments. Staff download it under Reports whenever they need it.', '' ),
+	array( 'Staff training', $ss_tag_now, 'Five short videos on enrolling learners, following progress and marking work, with captions built in.', '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/staff-training/' ) ) . '">Watch the videos</a>' ),
+	array( 'Written user guide', $ss_tag_todo, 'A short guide for Meno&#8217;s team. It is not written yet.', '' ),
+	array( 'Hosting and licence costs', $ss_tag_todo, 'A list of what has to be renewed, when, and what it costs. The amounts are not known yet.', '' ),
+);
+$ss_pack_html = '';
+foreach ( $ss_pack as $ss_p ) {
+	$ss_pack_html .= '<li class="st-pack__item"><h3>' . $ss_p[0] . '</h3>' . $ss_p[1] . '<p>' . $ss_p[2] . '</p>' . $ss_p[3] . '</li>';
+}
+$ss_costs = '';
+foreach ( array( 'Website hosting' => '', 'Website address (domain name)' => '', 'WordPress' => 'free', 'Astra theme, free version' => 'free', 'Tutor LMS, free version' => 'free' ) as $ss_k => $ss_v ) {
+	$ss_costs .= '<tr><th scope="row">' . $ss_k . '</th><td>' . ( $ss_v ? 'Free software, no licence to renew' : $ss_tag_todo ) . '</td></tr>';
+}
+$ss_handover_content = $ss_html(
+	'<p class="st-subtitle">What Meno receives on 14 May 2027, so Meno&#8217;s team can run SAFE TRADE on its own.</p>'
+	. '<ul class="st-pack">' . $ss_pack_html . '</ul>'
+	. '<section class="st-block"><h2 class="st-h2">Costs to renew</h2><table class="st-table st-costs"><thead><tr><th>Item</th><th>Cost and renewal date</th></tr></thead><tbody>' . $ss_costs . '</tbody></table>'
+	. '<p class="st-small">This demo uses no paid plugins or themes. The hosting and address figures are added once they are agreed.</p></section>'
+);
+
 $ss_about_content = $ss_html(
 	'<div class="st-prose"><h2>About SAFE TRADE</h2><p>SAFE TRADE is a learning platform by Meno Safe &amp; Sustainable Foods. It helps small food businesses in Namibia access practical food safety training on their phones, so owners and staff can learn at their own pace and put each lesson into practice the same day.</p>'
 	. '<h3>How learning works</h3><ol><li>Meno&#8217;s team enrols you with your cellphone number or email address and sends you a password.</li><li>Open a module: watch the short captioned video or read the transcript.</li><li>Download the worksheet and use it in your own kitchen or stall.</li><li>Take the quiz. See which answers were right and why, and try again until you pass.</li><li>Upload your assignment from your phone. Meno&#8217;s team marks it and leaves feedback. It counts as done when it is passed.</li></ol>'
@@ -806,12 +852,12 @@ $ss_about_content = $ss_html(
 );
 
 $ss_rows = array(
-	array( 'Website and learning page', 'Simple six item menu that works on phones; this SAFE TRADE home page; Meno enrols the learners, who open all four modules and resume from My learning. The refresh of Meno&#8217;s existing website follows the same design.', array( 'Home' => home_url( '/' ), 'Course' => $ss_course_url ) ),
+	array( 'Website and learning page', 'A short menu that works on phones; a Meno home page that shows how the refreshed website can look; a SAFE TRADE page with the course introduction and log in. Meno enrols the learners, who open all four modules and resume from My learning.', array( 'Meno home' => home_url( '/' ), 'SAFE TRADE' => $ss_trade_url ) ),
 	array( 'Sample lesson', 'Module 1 is a complete lesson: captioned video with a WebVTT caption track, transcript, written lesson, worksheet, quiz and assignment upload. Video size and length are shown so data use can be checked on a phone with Meno.', array( 'Module 1 lesson' => get_permalink( $ss_built[1]['lesson'] ) ) ),
 	array( 'Four modules uploaded', 'All four modules have a video with captions, a downloadable worksheet PDF, a five question quiz and an assignment that learners upload from their phone.', array( 'Course curriculum' => $ss_course_url ) ),
 	array( 'Progress reporting', 'Staff area with enrolment, completion rates, time spent per module, quiz scores and assignment submissions, plus a spreadsheet (CSV) export. Visible to administrators and to a Platform staff role.', array( 'Staff area' => home_url( '/staff-area/' ) ) ),
 	array( 'Testing and fixes', 'Before handover, check page loading, video playback, quiz submission and assignment upload on desktop and on a phone over a throttled 3G connection. Record the results and any fixes.', array() ),
-	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Staff training' => home_url( '/staff-training/' ) ) ),
+	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Handover pack' => home_url( '/handover/' ), 'Staff training' => home_url( '/staff-training/' ) ) ),
 );
 $ss_table = '<div class="st-scroll"><table class="st-table st-table--brief"><thead><tr><th>What the brief asks for</th><th>Where to see it in this demo</th></tr></thead><tbody>';
 foreach ( $ss_rows as $ss_r ) {
@@ -836,9 +882,11 @@ $ss_guide_content = $ss_html(
 
 $ss_pages = array(
 	'home'           => array( 'Home', $ss_home_content ),
+	'safe-trade'     => array( 'SAFE TRADE', $ss_trade_content ),
 	'about'          => array( 'About', $ss_about_content ),
 	'staff-area'     => array( 'Staff area', $ss_html( '[safetrade_staff_area]' ) ),
 	'staff-training' => array( 'Staff training', $ss_html( '<p class="st-subtitle">Short walkthroughs for Meno staff. Each has captions built in.</p>[safetrade_staff_training]' ) ),
+	'handover'       => array( 'Handover pack', $ss_handover_content ),
 	'demo-guide'     => array( 'Demo guide', $ss_guide_content ),
 );
 $ss_page_ids = array();
@@ -849,17 +897,20 @@ foreach ( $ss_pages as $ss_slug => $ss_pg ) {
 	update_post_meta( $ss_page_ids[ $ss_slug ], 'site-content-layout', 'page-builder' === $ss_slug ? 'page-builder' : 'plain-container' );
 }
 update_post_meta( $ss_page_ids['home'], 'site-post-title', 'disabled' );
+update_post_meta( $ss_page_ids['safe-trade'], 'site-post-title', 'disabled' );
 update_option( 'show_on_front', 'page' );
 update_option( 'page_on_front', $ss_page_ids['home'] );
 
 $ss_menu_id = wp_create_nav_menu( 'SAFE TRADE main menu' );
 if ( ! is_wp_error( $ss_menu_id ) ) {
 	$ss_items = array(
-		array( 'My learning', 'page', $ss_page_ids['home'] ),
+		array( 'Home', 'page', $ss_page_ids['home'] ),
+		array( 'SAFE TRADE', 'page', $ss_page_ids['safe-trade'] ), // Reads My learning for a learner who is logged in.
 		array( 'Course', tutor()->course_post_type, $ss_course_id ),
 		array( 'My account', 'custom', $ss_account_url ),
 		array( 'About', 'page', $ss_page_ids['about'] ),
 		array( 'Staff area', 'page', $ss_page_ids['staff-area'] ),
+		array( 'Handover pack', 'page', $ss_page_ids['handover'] ),
 		array( 'Demo guide', 'page', $ss_page_ids['demo-guide'] ),
 	);
 	foreach ( $ss_items as $ss_pos => $ss_it ) {
@@ -1656,6 +1707,29 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 }
 .tutor-course-details-page .tutor-accordion-item-header{display:flex!important;align-items:center;width:100%!important;box-sizing:border-box;}
 @media (max-width:760px){.tutor-course-details-page .tutor-accordion-item-header{font-size:17px!important;line-height:1.35!important;}}
+
+/* Meno home and the handover pack. */
+.st-block{margin:0 0 40px;max-width:860px;}
+.st-actions--big a.st-btn:first-child{min-height:60px;padding:0 28px;font-size:1.15rem;}
+.st-soon,.st-state{display:inline-block;padding:3px 11px;border-radius:99px;font-size:.82rem;font-weight:650;line-height:1.5;background:#fdf1d8;color:#6b4708;}
+.st-state{background:#eef1ef;color:#33463b;}
+.st-state--now{background:var(--st-mint);color:var(--st-deep);}
+.st-state--todo{background:#fdf1d8;color:#6b4708;}
+.st-steps{margin:0 0 20px;padding-left:1.3em;}
+.st-steps li{margin:0 0 10px;}
+.st-contact{margin:0 0 18px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);background:#fff;}
+.st-contact>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:14px 18px;}
+.st-contact>div+div{border-top:1px solid var(--st-border);}
+.st-contact dt{font-weight:650;margin:0;}.st-contact dd{margin:0;}
+.st-demo-note a{display:inline-flex;align-items:center;min-height:44px;}
+.st-pack.st-pack.st-pack{list-style:none;margin:0 0 40px;padding:0;display:grid;gap:14px;}
+.st-pack__item{margin:0;padding:18px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);background:#fff;}
+.st-pack__item h3{margin:0 0 8px;font-size:1.15rem;}
+.st-pack__item p{margin:10px 0 0;}
+.st-pack__item .st-btn{margin-top:14px;}
+.st-costs{width:100%;}.st-costs th,.st-costs td{text-align:left;vertical-align:top;}
+@media (min-width:800px){.st-pack{grid-template-columns:1fr 1fr;}}
+.st-pack+.st-block{margin-top:44px;}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );

@@ -27,7 +27,7 @@ function st_record_confirm( $uid, $by, $at = 0 ) {
 }
 
 function st_record_url() {
-	return home_url( '/?learning=record' );
+	return st_learning_url( 'record' );
 }
 
 /** Staff button under a learner who has passed everything. */
@@ -74,7 +74,7 @@ function st_record_page() {
 	$plan = st_learning_plan( $user->ID, st_course_id(), $p = st_progress_of( $user->ID ) );
 	$rec  = st_record_of( $user->ID );
 	$biz  = get_user_meta( $user->ID, '_st_business', true );
-	$back = '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/' ) ) . '">Back to My learning</a>';
+	$back = '<a class="st-btn st-btn--light" href="' . esc_url( st_learning_url() ) . '">Back to My learning</a>';
 	$head = '<div class="academy"><header class="ac-head"><div><small>SAFE TRADE &nbsp; / &nbsp; My learning</small><h1>Completion record</h1></div></header>';
 	if ( $p['percent'] < 100 ) {
 		return $head . '<p class="ac-lead">You have done ' . (int) $p['done'] . ' of ' . (int) $p['total'] . ' activities. Your record appears here when you have passed every quiz and assignment.</p><p>' . $back . '</p></div>';

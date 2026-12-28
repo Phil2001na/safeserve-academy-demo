@@ -30,8 +30,10 @@ The lessons are sample content written from the World Health Organization's Five
 ```
 cd media/..   # this folder
 python3 -m http.server 8099   # or any static server that sends Access-Control-Allow-Origin: *
-npx @wp-playground/cli@latest server --blueprint=blueprint.local.json --port=9400
+npx @wp-playground/cli@3.1.72 server --blueprint=blueprint.local.json --port=9400
 ```
+
+Version 3.1.73 of the Playground tool crashes while building this demo, so the command names 3.1.72. The hosted preview is not affected.
 
 Then open http://127.0.0.1:9400. Note: the media server must send a CORS header; `build/cors_server.py` does this.
 
@@ -47,9 +49,19 @@ See the Demo guide page on the site. Demo passwords are for this throwaway Playg
 
 Edit the parts in `build/` (never `setup.php` directly), then run `python3 build/build_blueprint.py local`. It regenerates `setup.php`, `blueprint.local.json` and `blueprint.json`.
 
+## Pages
+
+| Page | Who it is for |
+|---|---|
+| `/` Meno home | Everyone. Who Meno is, the SAFE TRADE button and contacts. The demo opens here. Learners who are logged in go straight on to My learning; "Meno home" in their menu opens this page. |
+| `/safe-trade/` SAFE TRADE | Visitors see the course introduction and Log in. Learners who are logged in see My learning at the same address. Administrators see the introduction, with a link to a preview of My learning. |
+| `/handover/` Handover pack | What Meno receives on 14 May 2027, and what does not exist yet. In the menu for staff and administrators, linked from the demo note for everyone else. |
+
+Anything marked "To come from Meno" or "Still to come" is a gap, not a fact: Meno's story and contact details, the written user guide, and the hosting and domain costs. The text is in `build/setup_body.php.part`. Old links to `/?learning=...` still work.
+
 ## Learning workspace
 
-The demo opens in administrator preview. Use **Demo guide** to try an enrolled account. Selma starts with 6 of 12 activities done, one assignment waiting to be marked and her next quiz in Module 3. Petrus has failed a quiz. Guests and learners awaiting enrolment see the public course introduction.
+The demo opens on Meno home, logged in as administrator. Use **Demo guide** to try an enrolled account. Selma starts with 6 of 12 activities done, one assignment waiting to be marked and her next quiz in Module 3. Petrus has failed a quiz. Guests and learners awaiting enrolment see the public course introduction.
 
 The workspace in `mu-plugin/learning.php` shows the signed-in learner's own progress, worked out by the course rules below. Resources links to the printable PDFs, captioned videos and lesson transcripts. Staff can link directly to a report section using its URL fragment.
 

@@ -37,7 +37,7 @@ function st_learning_plan( $uid, $course, $progress ) {
 }
 
 function st_learning_home( $content ) {
-    if ( ! is_front_page() || ! is_main_query() || ! in_the_loop() || get_the_ID() !== get_queried_object_id()
+    if ( ! st_is_learning_page() || ! is_main_query() || ! in_the_loop() || get_the_ID() !== get_queried_object_id()
         || ! is_user_logged_in() || ! function_exists( 'tutor_utils' ) ) return $content;
     if ( 'account' === sanitize_key( $_GET['learning'] ?? '' ) ) return st_account_page();
     if ( 'record' === sanitize_key( $_GET['learning'] ?? '' ) && tutor_utils()->is_enrolled( st_course_id(), get_current_user_id() ) ) return st_record_page();
@@ -45,6 +45,8 @@ function st_learning_home( $content ) {
     $course = st_course_id();
     $preview = current_user_can( 'manage_options' ) && ! tutor_utils()->is_enrolled( $course, $user->ID );
     if ( ! $preview && ! tutor_utils()->is_enrolled( $course, $user->ID ) ) return $content;
+    // Administrators see the page as visitors do, and My learning as a preview behind its own link.
+    if ( $preview && ! isset( $_GET['learning'] ) ) return $content;
     $progress = st_progress_of( $user->ID, $course );
     $plan = st_learning_plan( $user->ID, $course, $progress );
     if ( ! $plan ) return $content;
@@ -93,7 +95,7 @@ function st_learning_home( $content ) {
 
       <nav aria-label="Course sections" class="ac-nav">
         <?php foreach ( $tabs as $slug => $name ) : ?>
-          <a href="<?php echo esc_url( add_query_arg( 'learning', $slug, home_url('/') ) ); ?>" <?php if ( $slug === $tab ) echo 'aria-current="page"'; ?>><?php echo esc_html( $name ); ?></a>
+          <a href="<?php echo esc_url( st_learning_url( $slug ) ); ?>" <?php if ( $slug === $tab ) echo 'aria-current="page"'; ?>><?php echo esc_html( $name ); ?></a>
         <?php endforeach; ?>
       </nav>
 
@@ -125,7 +127,7 @@ function st_learning_home( $content ) {
         <a class="st-btn" href="<?php echo esc_url( get_permalink( $next[1]['id'] ) ); ?>">Go to the quiz &nbsp; →</a>
         <?php else : ?>
         <p><?php echo $next ? esc_html( $next[1]['label'] ) : ( $all_passed ? 'Your marks and feedback are here whenever you need them.' : 'You will see the mark and feedback here when staff have checked it.' ); ?></p>
-        <a class="st-btn" href="<?php echo esc_url( $next ? get_permalink( $next[1]['id'] ) : add_query_arg('learning','assignments',home_url('/')) ); ?>"><?php echo $next ? ( $progress['started'] ? 'Continue learning' : 'Start learning' ) : 'View assignments'; ?> &nbsp; →</a>
+        <a class="st-btn" href="<?php echo esc_url( $next ? get_permalink( $next[1]['id'] ) : st_learning_url( 'assignments' ) ); ?>"><?php echo $next ? ( $progress['started'] ? 'Continue learning' : 'Start learning' ) : 'View assignments'; ?> &nbsp; →</a>
         <?php endif; ?>
       </div><?php if ($photo) : ?><img src="<?php echo esc_url($photo); ?>" alt="A cook rinses tomatoes" width="760" height="760" loading="eager"><?php endif; ?></div>
 
@@ -145,7 +147,7 @@ function st_learning_home( $content ) {
           }
           ?></p>
         </div>
-        <a class="st-btn st-btn--light st-btn--small" href="<?php echo esc_url( $all_passed ? st_record_url() : add_query_arg( 'learning', 'progress', home_url('/') ) ); ?>"><?php echo $all_passed ? 'Open my record' : 'View progress'; ?></a>
+        <a class="st-btn st-btn--light st-btn--small" href="<?php echo esc_url( $all_passed ? st_record_url() : st_learning_url( 'progress' ) ); ?>"><?php echo $all_passed ? 'Open my record' : 'View progress'; ?></a>
       </div>
       <?php endif; ?>
 
@@ -232,7 +234,7 @@ add_filter( 'the_content', 'st_learning_home', 99 );
 add_filter( 'wp_nav_menu_objects', function ( $items ) {
     if ( current_user_can( 'st_view_reports' ) ) return $items;
     return array_filter( $items, function ( $item ) {
-        return ! in_array( $item->url, array( home_url('/staff-area/'), home_url('/demo-guide/') ), true );
+        return ! in_array( $item->url, array( home_url('/staff-area/'), home_url('/handover/'), home_url('/demo-guide/') ), true );
     } );
 } );
 
@@ -253,8 +255,18 @@ add_action( 'wp_footer', function () {
     <?php
 } );
 
-// Staff who open the home page are already logged in: point them to their own work.
+// Someone who is already logged in needs no Log in button: offer their own work instead.
 add_filter( 'the_content', function ( $html ) {
-    if ( ! is_front_page() || ! current_user_can( 'st_view_reports' ) || current_user_can( 'manage_options' ) ) return $html;
-    return preg_replace( array( '~<a class="st-btn" href="[^"]*">Start course.*?</a>~s', '~(<a class="st-btn st-btn--ghost" href=")[^"]*(">)Log in</a>~' ), array( '<a class="st-btn" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area &nbsp; &#8594;</a>', '${1}' . esc_url( get_permalink( st_course_id() ) ) . '${2}See the course</a>' ), $html );
+    if ( ! ( st_is_learning_page() || is_front_page() ) || ! is_user_logged_in() ) return $html;
+    if ( current_user_can( 'manage_options' ) ) $own = array( st_learning_url( 'overview' ), 'Preview My learning' );
+    elseif ( current_user_can( 'st_view_reports' ) ) $own = array( home_url( '/staff-area/' ), 'Open the staff area' );
+    else $own = array( st_learning_url(), 'Go to My learning' );
+    return preg_replace( '~(<a class="st-btn st-btn--ghost" href=")[^"]*(">)Log in</a>~', '${1}' . esc_url( $own[0] ) . '${2}' . $own[1] . '</a>', $html );
 }, 100 );
+
+// The browser tab of the front page names Meno, not only the course.
+add_filter( 'document_title_parts', function ( $parts ) {
+    if ( is_front_page() ) return array( 'title' => 'Meno Safe & Sustainable Foods', 'site' => 'SAFE TRADE' );
+    if ( st_is_learning_page() ) $parts['title'] = is_user_logged_in() && ! current_user_can( 'st_view_reports' ) ? 'My learning' : 'Food safety course';
+    return $parts;
+} );

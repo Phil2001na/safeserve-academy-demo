@@ -234,7 +234,7 @@ add_action(
 				wp_dequeue_style( $eh );
 			}
 		}
-		if ( is_front_page() || is_page( array( 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) {
+		if ( is_front_page() || is_page( array( 'safe-trade', 'handover', 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) {
 			foreach ( wp_scripts()->queue as $h ) {
 				if ( 0 === strpos( $h, 'tutor' ) || 0 === strpos( $h, 'jquery-ui' ) ) {
 					wp_dequeue_script( $h );
@@ -330,7 +330,7 @@ add_action(
 		add_action(
 			'astra_entry_content_404_page',
 			function () {
-				echo '<div class="ac-home"><h1>We can&#8217;t find that page</h1><p class="ac-lead">The link may be old or typed wrong. Your work is safe.</p><a class="st-btn" href="' . esc_url( home_url( '/' ) ) . '">' . ( is_user_logged_in() ? 'Go to My learning' : 'Go to the home page' ) . '</a></div>';
+				echo '<div class="ac-home"><h1>We can&#8217;t find that page</h1><p class="ac-lead">The link may be old or typed wrong. Your work is safe.</p><a class="st-btn" href="' . esc_url( is_user_logged_in() ? st_home_for( wp_get_current_user() ) : home_url( '/' ) ) . '">' . ( ! is_user_logged_in() ? 'Go to the home page' : ( current_user_can( 'st_view_reports' ) ? 'Go to the staff area' : 'Go to My learning' ) ) . '</a></div>';
 			}
 		);
 	}
@@ -733,7 +733,7 @@ add_action(
 	function () {
 		$lesson_id = absint( $_POST['lesson'] ?? 0 );
 		$back      = get_permalink( $lesson_id );
-		$back      = $back ? $back : home_url( '/' );
+		$back      = $back ? $back : st_learning_url();
 		$fail      = function ( $msg ) use ( $back ) {
 			st_go( add_query_arg( 'st_error', rawurlencode( $msg ), $back ) . '#st-assign' );
 		};
