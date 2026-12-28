@@ -234,7 +234,7 @@ add_action(
 				wp_dequeue_style( $eh );
 			}
 		}
-		if ( is_front_page() || is_page( array( 'safe-trade', 'handover', 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) {
+		if ( is_front_page() || is_page( array( 'safe-trade', 'handover', 'user-guide', 'about', 'demo-guide', 'staff-area', 'staff-training' ) ) ) {
 			foreach ( wp_scripts()->queue as $h ) {
 				if ( 0 === strpos( $h, 'tutor' ) || 0 === strpos( $h, 'jquery-ui' ) ) {
 					wp_dequeue_script( $h );

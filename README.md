@@ -56,8 +56,9 @@ Edit the parts in `build/` (never `setup.php` directly), then run `python3 build
 | `/` Meno home | Everyone. Who Meno is, the SAFE TRADE button and contacts. The demo opens here. Learners who are logged in go straight on to My learning; "Meno home" in their menu opens this page. |
 | `/safe-trade/` SAFE TRADE | Visitors see the course introduction and Log in. Learners who are logged in see My learning at the same address. Administrators see the introduction, with a link to a preview of My learning. |
 | `/handover/` Handover pack | What Meno receives on 14 May 2027, and what does not exist yet. In the menu for staff and administrators, linked from the demo note for everyone else. |
+| `/user-guide/` User guide | Meno's staff. The daily work in the staff area, readable on a phone and printable on A4. Linked from the handover pack. Update it (`$ss_guide_parts`) when a button or rule in the staff area changes. |
 
-Anything marked "To come from Meno" or "Still to come" is a gap, not a fact: Meno's story and contact details, the written user guide, and the hosting and domain costs. The text is in `build/setup_body.php.part`. Old links to `/?learning=...` still work.
+Anything marked "To come from Meno" or "Still to come" is a gap, not a fact: Meno's story and contact details, and the hosting and domain costs. The text is in `build/setup_body.php.part`. Old links to `/?learning=...` still work.
 
 ## Learning workspace
 

@@ -171,10 +171,10 @@ add_filter(
 		}
 		// Keep the settings printed with the script, replace only the file itself. astLayoutWidthChanged is Astra's own
 		// signal to set the menu up again, needed because the page's load event has already passed by then.
-		$loader = '(function(s){var asked=0,ready=0,sel=".menu-toggle,.ast-menu-toggle";'
-			. 'function load(){if(asked)return;asked=1;var e=document.createElement("script");e.src=s;e.onload=function(){ready=1;document.dispatchEvent(new Event("astLayoutWidthChanged"));document.dispatchEvent(new Event("st-menu-ready"));};e.onerror=function(){asked=0;};document.head.appendChild(e);}'
+		$loader = '(function(s){var asked=0,ready=0,want=null,sel=".menu-toggle,.ast-menu-toggle";'
+			. 'function load(){if(asked)return;asked=1;var e=document.createElement("script");e.src=s;e.onload=function(){ready=1;document.dispatchEvent(new Event("astLayoutWidthChanged"));if(want)want.click();};e.onerror=function(){asked=0;};document.head.appendChild(e);}'
 			. 'document.addEventListener("click",function(ev){if(ready)return;var b=ev.target.closest&&ev.target.closest(sel);if(!b)return;ev.preventDefault();ev.stopImmediatePropagation();'
-			. 'document.addEventListener("st-menu-ready",function(){b.click();},{once:true});load();},true);'
+			. 'want=b;load();},true);'
 			. '["touchstart","mouseover","focusin"].forEach(function(n){document.addEventListener(n,function(ev){if(ev.target.closest&&ev.target.closest(sel))load();},{passive:true,capture:true});});'
 			. 'var up=document.getElementById("ast-scroll-top");if(up){addEventListener("scroll",function(){up.style.display=pageYOffset>300?"block":"none";},{passive:true});up.addEventListener("click",function(ev){ev.preventDefault();scrollTo({top:0,behavior:"smooth"});});}'
 			. 'if(matchMedia("(min-width:922px)").matches)addEventListener("load",load);'

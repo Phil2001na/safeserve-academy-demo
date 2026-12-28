@@ -826,7 +826,7 @@ $ss_pack = array(
 	array( 'Course materials', $ss_tag_now, 'One ZIP file with the lessons, quizzes, worksheets, videos and captions, for STREAMING or for safe keeping. Staff download it under Reports.', '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/staff-area/#st-exports' ) ) . '">Open Reports</a>' ),
 	array( 'Course data', $ss_tag_now, 'A spreadsheet (CSV) with each learner&#8217;s progress, quiz scores, time spent and assignments. Staff download it under Reports whenever they need it.', '' ),
 	array( 'Staff training', $ss_tag_now, 'Five short videos on enrolling learners, following progress and marking work, with captions built in.', '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/staff-training/' ) ) . '">Watch the videos</a>' ),
-	array( 'Written user guide', $ss_tag_todo, 'A short guide for Meno&#8217;s team. It is not written yet.', '' ),
+	array( 'Written user guide', '<span class="st-state st-state--now">Ready to read</span>', 'A short guide to the daily work in the staff area: enrol, follow, mark, confirm and report. Opens on a phone and prints on A4.', '<a class="st-btn st-btn--light" href="' . esc_url( home_url( '/user-guide/' ) ) . '">Open the user guide</a>' ),
 	array( 'Hosting and licence costs', $ss_tag_todo, 'A list of what has to be renewed, when, and what it costs. The amounts are not known yet.', '' ),
 );
 $ss_pack_html = '';
@@ -837,6 +837,51 @@ $ss_costs = '';
 foreach ( array( 'Website hosting' => '', 'Website address (domain name)' => '', 'WordPress' => 'free', 'Astra theme, free version' => 'free', 'Tutor LMS, free version' => 'free' ) as $ss_k => $ss_v ) {
 	$ss_costs .= '<tr><th scope="row">' . $ss_k . '</th><td>' . ( $ss_v ? 'Free software, no licence to renew' : $ss_tag_todo ) . '</td></tr>';
 }
+
+// The user guide for Meno's team. Written from the staff area as it works: change it when a button or rule there changes.
+$ss_guide_parts = array(
+	'start'    => array( 'Log in', '<ol><li>Open the site and tap <strong>Log in</strong> in the menu.</li><li>Type the staff username and password. On a private phone, tick <strong>Keep me logged in</strong>.</li><li>The <strong>Staff area</strong> opens. It has five tabs: Overview, To mark, Learners, Enrol and Reports.</li></ol>'
+		. '<p>To change the password, open <strong>My account</strong> in the menu. To stop work on a shared phone, tap <strong>Log out</strong>.</p>' ),
+	'daily'    => array( 'Check what needs attention', '<ol><li>Open <strong>Overview</strong>. <strong>Needs attention</strong> is at the top.</li><li>Tap <strong>Mark</strong> to open work that waits for a mark, or <strong>Open</strong> to see the learner.</li></ol>'
+		. '<p>A learner appears there when:</p><ul><li>an assignment waits for a mark</li><li>everything is passed and the completion record must be confirmed</li><li>a quiz has not been passed yet</li><li>nothing was done for 7 days or more</li><li>an assignment must be sent again, or the course has not been started.</li></ul>' ),
+	'enrol'    => array( 'Enrol a learner', '<ol><li>Open <strong>Enrol</strong>.</li><li>Type the name, and a cellphone number, an email address or both. Add the business name.</li><li>Check the cellphone number. The learner logs in with it.</li><li>Tap <strong>Enrol learner</strong>. The login details appear at the top.</li><li>Tap <strong>Send to learner</strong> and choose WhatsApp, SMS or another app. On a computer the message is copied, ready to paste.</li></ol>'
+		. '<p class="st-tip"><strong>The password is shown only once.</strong> Send it before leaving the page. If it is lost, give a new one.</p>' ),
+	'password' => array( 'Give a learner a new password', '<ol><li>Open <strong>Learners</strong> and tap the learner&#8217;s name.</li><li>Tap <strong>New password</strong> and confirm.</li><li>Tap <strong>Send to learner</strong>. The old password no longer works.</li></ol>' ),
+	'follow'   => array( 'Follow and remind learners', '<ol><li>Open <strong>Learners</strong>. Type a name or business to search, or tap <strong>Needs attention</strong>, <strong>In progress</strong>, <strong>Completed</strong> or <strong>Not started</strong>.</li><li>Tap a name to see quiz scores, time spent, assignments and the last active date.</li><li>Tap <strong>Remind on WhatsApp</strong>. WhatsApp opens with a message that names the next step. Read it, then send it there.</li></ol>'
+		. '<p>The site itself sends no messages. If no cellphone number is saved, WhatsApp asks who should get the message.</p>' ),
+	'mark'     => array( 'Mark an assignment', '<ol><li>Open <strong>To mark</strong>.</li><li>Tap a photo to see it large. Read the learner&#8217;s note.</li><li>Type the marks out of 10. <strong>6 or more passes.</strong></li><li>Write feedback: what was good, and what to do better.</li><li>Tap <strong>Save mark</strong>, then <strong>Tell</strong> the learner on WhatsApp.</li></ol>'
+		. '<p>With 5 or less, the learner must send the work again. The new version then appears under To mark.</p><p>To correct a mark, open the work under <strong>Marked</strong>, change it and tap <strong>Update mark</strong>.</p>' ),
+	'confirm'  => array( 'Confirm completion', '<p>A learner finishes by completing 4 lessons, passing 4 quizzes and passing 4 assignments. A quiz needs 4 of 5 right answers and can be tried as often as needed.</p><ol><li>Open <strong>Learners</strong>, tap <strong>Completed</strong> and open the learner.</li><li>Tap <strong>Confirm completion</strong>. The record gets a number.</li><li>Tap <strong>Tell</strong> the learner on WhatsApp. The learner can now open, print or share the record.</li></ol>'
+		. '<p>If a mark is later lowered to 5 or less, the record stops counting until the work is passed again.</p>' ),
+	'reports'  => array( 'Download reports and copies', '<p>Open <strong>Reports</strong>.</p><ul><li><strong>Download progress report (CSV)</strong> gives one row for each learner. It opens in Excel or Google Sheets.</li><li><strong>Download course materials (ZIP)</strong> gives the lessons, quizzes, worksheets, videos and captions. The file is large, so use WiFi.</li></ul>'
+		. '<p class="st-tip">The progress report holds names and contact details. Keep it private.</p>' ),
+	'who'      => array( 'What needs an administrator', '<p>A staff account does the work in this guide. It cannot change the course or other accounts. An administrator account can.</p><table class="st-table st-who"><thead><tr><th>Task</th><th>Who</th></tr></thead><tbody>'
+		. '<tr><th scope="row">Edit a lesson, video, worksheet or quiz</th><td>Administrator. Staff training videos 2 and 3 show how.</td></tr>'
+		. '<tr><th scope="row">Change pages, such as Meno home</th><td>Administrator</td></tr>'
+		. '<tr><th scope="row">Add a staff account</th><td>Administrator: in WordPress, Users, Add User, role <strong>Platform staff</strong></td></tr>'
+		. '<tr><th scope="row">Correct a learner&#8217;s name or email address</th><td>Administrator: in WordPress, Users</td></tr>'
+		. '<tr><th scope="row">Remove a learner</th><td>Administrator: in WordPress, Users, Delete, <strong>Delete all content</strong>, Confirm Deletion. This cannot be undone.</td></tr>'
+		. '<tr><th scope="row">Backup, updates and hosting</th><td>Administrator or the hosting company</td></tr></tbody></table>' ),
+	'problems' => array( 'When something goes wrong', '<dl class="st-faq"><dt>A learner cannot log in</dt><dd>Check <strong>Log in with</strong> under the learner&#8217;s name. If it is right, give a new password.</dd>'
+		. '<dt>The cellphone number was typed wrong</dt><dd>It cannot be changed on the site. Ask an administrator to remove the account, then enrol the learner again. Do this before the learner starts, because progress is lost.</dd>'
+		. '<dt>&#8220;Not enrolled yet&#8221; appears</dt><dd>The message says what is wrong. What was typed stays in the form, so correct it and tap <strong>Enrol learner</strong> again.</dd>'
+		. '<dt>A learner has a weak signal</dt><dd>Quiz answers and photos stay on the learner&#8217;s phone until they are sent. Ask the learner to keep the page open and try again with a better signal.</dd>'
+		. '<dt>The staff password is lost</dt><dd>Tap <strong>Lost your password?</strong> on the login page to get a link by email, or ask an administrator.</dd></dl>' ),
+	'help'     => array( 'Get help', '<p>Support contact: <span class="st-soon">Still to come</span></p><p>Five short videos show this work, and how an administrator edits lessons and quizzes: open <strong>Reports</strong> and tap <strong>Watch the staff training videos</strong>.</p>' ),
+);
+$ss_guide_toc  = '';
+$ss_guide_body = '';
+$ss_guide_n    = 0;
+foreach ( $ss_guide_parts as $ss_gk => $ss_gp ) {
+	++$ss_guide_n;
+	$ss_guide_toc  .= '<li><a href="#guide-' . $ss_gk . '">' . $ss_guide_n . '. ' . $ss_gp[0] . '</a></li>';
+	$ss_guide_body .= '<section id="guide-' . $ss_gk . '"><h2>' . $ss_guide_n . '. ' . $ss_gp[0] . '</h2>' . $ss_gp[1] . '</section>';
+}
+$ss_user_guide = $ss_html(
+	'<div class="st-guide"><p class="st-subtitle">For Meno&#8217;s staff. How to enrol learners, follow them, mark their work and confirm completion.</p>'
+	. '<p class="st-guide__do"><button type="button" class="st-btn" data-print>Print or save as PDF</button><a class="st-btn st-btn--light" href="' . esc_url( home_url( '/staff-area/' ) ) . '">Open the staff area</a></p>'
+	. '<nav class="st-guide__toc" aria-label="In this guide"><ul>' . $ss_guide_toc . '</ul></nav>' . $ss_guide_body . '</div>'
+);
 $ss_handover_content = $ss_html(
 	'<p class="st-subtitle">What Meno receives on 14 May 2027, so Meno&#8217;s team can run SAFE TRADE on its own.</p>'
 	. '<ul class="st-pack">' . $ss_pack_html . '</ul>'
@@ -857,7 +902,7 @@ $ss_rows = array(
 	array( 'Four modules uploaded', 'All four modules have a video with captions, a downloadable worksheet PDF, a five question quiz and an assignment that learners upload from their phone.', array( 'Course curriculum' => $ss_course_url ) ),
 	array( 'Progress reporting', 'Staff area with enrolment, completion rates, time spent per module, quiz scores and assignment submissions, plus a spreadsheet (CSV) export. Visible to administrators and to a Platform staff role.', array( 'Staff area' => home_url( '/staff-area/' ) ) ),
 	array( 'Testing and fixes', 'Before handover, check page loading, video playback, quiz submission and assignment upload on desktop and on a phone over a throttled 3G connection. Record the results and any fixes.', array() ),
-	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Handover pack' => home_url( '/handover/' ), 'Staff training' => home_url( '/staff-training/' ) ) ),
+	array( 'Handover', 'Administrator access, a course materials export (ZIP with lessons, quizzes, worksheets, videos and captions) for STREAMING, staff training videos, a short written guide and a list of hosting and licence renewal costs.', array( 'Handover pack' => home_url( '/handover/' ), 'User guide' => home_url( '/user-guide/' ), 'Staff training' => home_url( '/staff-training/' ) ) ),
 );
 $ss_table = '<div class="st-scroll"><table class="st-table st-table--brief"><thead><tr><th>What the brief asks for</th><th>Where to see it in this demo</th></tr></thead><tbody>';
 foreach ( $ss_rows as $ss_r ) {
@@ -887,6 +932,7 @@ $ss_pages = array(
 	'staff-area'     => array( 'Staff area', $ss_html( '[safetrade_staff_area]' ) ),
 	'staff-training' => array( 'Staff training', $ss_html( '<p class="st-subtitle">Short walkthroughs for Meno staff. Each has captions built in.</p>[safetrade_staff_training]' ) ),
 	'handover'       => array( 'Handover pack', $ss_handover_content ),
+	'user-guide'     => array( 'User guide', $ss_user_guide ),
 	'demo-guide'     => array( 'Demo guide', $ss_guide_content ),
 );
 $ss_page_ids = array();
@@ -1655,7 +1701,7 @@ a.st-foot-state{text-decoration:underline;}
 .st-record :is(th,td):not(:first-child){text-align:right;white-space:nowrap;}
 .st-record .st-record__ok{font-weight:700;color:var(--st-green);}
 @media (max-width:760px){.st-record__do .st-btn{width:100%;justify-content:center;margin-bottom:10px;}}
-@media print{body *{visibility:hidden;}.st-record,.st-record *{visibility:visible;}.st-record{position:absolute;left:0;top:0;width:100%;box-sizing:border-box;}}
+@media print{body:has(.st-record) *{visibility:hidden;}body:has(.st-record) .st-record,body:has(.st-record) .st-record *{visibility:visible;}.st-record{position:absolute;left:0;top:0;width:100%;box-sizing:border-box;}}
 body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 .error-404,.error404 .ast-container{background:transparent!important;}
 .error404 .site-content{background:#fff!important;}
@@ -1730,6 +1776,35 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 .st-costs{width:100%;}.st-costs th,.st-costs td{text-align:left;vertical-align:top;}
 @media (min-width:800px){.st-pack{grid-template-columns:1fr 1fr;}}
 .st-pack+.st-block{margin-top:44px;}
+
+/* User guide: read on a phone, print on A4. */
+.st-guide{max-width:760px;}
+.st-guide section{scroll-margin-top:110px;margin:0 0 34px;}
+.st-guide h2{font-size:1.45rem;margin:0 0 12px;}
+.st-guide ol,.st-guide ul{margin:0 0 14px;padding-left:1.4em;}
+.st-guide li{margin:0 0 8px;}
+.st-guide p{margin:0 0 14px;}
+.st-guide__do{display:flex;flex-wrap:wrap;gap:10px;}
+.st-guide .st-guide__toc ul{list-style:none;padding:0;margin:0 0 34px;border:1px solid var(--st-border);border-radius:var(--st-radius-lg);background:#fff;overflow:hidden;}
+.st-guide .st-guide__toc li{margin:0;}
+.st-guide .st-guide__toc li+li{border-top:1px solid var(--st-border);}
+.st-guide .st-guide__toc a{display:flex;align-items:center;min-height:46px;padding:4px 16px;text-decoration:none;font-weight:600;}
+.st-tip{border-left:4px solid var(--st-leaf);background:var(--st-mint2);padding:10px 14px;border-radius:0 10px 10px 0;}
+.st-faq{margin:0;}.st-faq dt{font-weight:700;margin:0 0 4px;}.st-faq dd{margin:0 0 16px;}
+.st-who th[scope=row]{width:45%;}
+@media (max-width:560px){.st-guide__do .st-btn{width:100%;box-sizing:border-box;}}
+@media print{
+  body:has(.st-guide) :is(#masthead,.site-footer,#colophon,.st-concept-bar,#wpadminbar,.st-guide__do,.st-guide__toc,.skip-link){display:none!important;}
+  body:has(.st-guide),html:has(.st-guide){margin:0!important;padding:0!important;background:#fff!important;}
+  .st-guide{max-width:none;font-size:11pt;line-height:1.4;}
+  .st-guide h2{font-size:14pt;break-after:avoid;margin-bottom:6px;}
+  .st-guide section{margin-bottom:16px;}
+  .st-guide li{margin-bottom:3px;}
+  .st-guide li,.st-guide tr,.st-guide dd,.st-guide .st-tip{break-inside:avoid;}
+  .st-guide dt{break-after:avoid;}
+}
+@page{margin:16mm;}
+@media print{#guide-who{break-inside:avoid;}html:has(.st-record),body:has(.st-record){height:250mm!important;min-height:0!important;overflow:hidden!important;}}
 ';
 wp_update_custom_css_post( $ss_css );
 $ss_topt = (array) get_option( 'tutor_option', array() );

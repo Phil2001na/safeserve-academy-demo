@@ -239,6 +239,7 @@ add_filter( 'wp_nav_menu_objects', function ( $items ) {
 } );
 
 add_action( 'wp_footer', function () {
+    if ( is_page( 'user-guide' ) ) echo '<script>document.querySelector("[data-print]")?.addEventListener("click",()=>print());</script>';
     if ( ! is_singular() ) return;
     ?>
     <script>
