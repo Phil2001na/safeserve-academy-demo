@@ -82,6 +82,8 @@ To rebuild, run `python3 build/build_blueprint.py local` (no extra packages need
 Made for a phone first. The overview starts with who needs attention, and each line opens that assignment or learner.
 
 * **Cellphone numbers.** A learner can be enrolled with a cellphone number, an email address or both, and can log in with either or with the username. Numbers without a country code are read as Namibian.
+* **Edit number.** Staff can correct a learner's number. The account stays the same, so progress and password are kept; a number already in use is refused.
+* **Marking.** The form shows the business name and the marking points. The points are read from the list under "How it is marked" on the task's own page, so edit them there and keep that heading. Feedback is required below the pass mark.
 * **Passwords.** Staff see a new password once and can pass it on from the phone's own share menu. Staff can also give an enrolled learner a new password, because many learners have no email address for a reset link.
 * **WhatsApp.** The buttons open WhatsApp on the staff member's phone with a message ready to send. The platform sends nothing itself, and there is no cost or account to set up.
 

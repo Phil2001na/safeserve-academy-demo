@@ -235,6 +235,43 @@ add_action(
 	}
 );
 
+// Correct a cellphone number. The account stays the same, so nothing the learner did is lost.
+add_action(
+	'admin_post_st_number',
+	function () {
+		$uid = absint( $_POST['learner'] ?? 0 );
+		if ( ! current_user_can( 'st_enrol_learners' ) ) {
+			wp_die( 'Sorry, you are not allowed to do that.', 403 );
+		}
+		check_admin_referer( 'st_number_' . $uid, 'st_nonce' );
+		$user = get_userdata( $uid );
+		if ( ! $user || array( 'subscriber' ) !== array_values( $user->roles ) || user_can( $user, 'st_view_reports' ) || ! tutor_utils()->is_enrolled( st_course_id(), $uid ) ) {
+			wp_die( 'Only the number of an enrolled learner can be changed here.', 403 );
+		}
+		$new   = st_phone_clean( sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) ) );
+		$old   = (string) get_user_meta( $uid, '_st_phone', true );
+		$other = $new ? get_users( array( 'meta_key' => '_st_phone', 'meta_value' => $new, 'exclude' => array( $uid ), 'number' => 1 ) ) : array(); // phpcs:ignore
+		if ( ! $new ) {
+			$say = array( 'bad' => true, 'title' => 'Number not changed', 'text' => 'That cellphone number does not look right. Example: 081 123 4567.' );
+		} elseif ( $other ) {
+			$say = array( 'bad' => true, 'title' => 'Number not changed', 'text' => $other[0]->display_name . ' already uses ' . st_phone_show( $new ) . '.' );
+		} elseif ( $new === $old ) {
+			$say = array( 'title' => 'Nothing to change', 'text' => $user->display_name . ' already has this number.' );
+		} else {
+			update_user_meta( $uid, '_st_phone', $new );
+			$say = array(
+				'user'  => $uid,
+				'title' => 'New number for ' . $user->display_name,
+				'text'  => 'Log in with ' . st_phone_show( $new ) . ' from now on. The password and all progress stay the same.' . ( $old ? ' The old number no longer works.' : '' ),
+				'tell'  => 'Hello ' . $user->first_name . ', from now on log in to SAFE TRADE with this number: ' . st_phone_show( $new ) . '. Your password stays the same.' . "\n" . st_learning_url(),
+			);
+		}
+		st_staff_say( $say );
+		wp_safe_redirect( st_staff_url( 'st-learner-' . $uid ) );
+		exit;
+	}
+);
+
 // A new password for a learner who forgot it and has no email address.
 add_action(
 	'admin_post_st_new_password',

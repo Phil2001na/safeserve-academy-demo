@@ -526,12 +526,25 @@ body.login form .button-primary{width:100%;min-height:48px;margin-top:6px;}
 @media print{
   body:has(.st-guide) :is(#masthead,.site-footer,#colophon,.st-concept-bar,#wpadminbar,.st-guide__do,.st-guide__toc,.skip-link){display:none!important;}
   body:has(.st-guide),html:has(.st-guide){margin:0!important;padding:0!important;background:#fff!important;}
-  .st-guide{max-width:none;font-size:11pt;line-height:1.4;}
+  .st-guide{max-width:none;font-size:10.5pt;line-height:1.32;}
   .st-guide h2{font-size:14pt;break-after:avoid;margin-bottom:6px;}
-  .st-guide section{margin-bottom:16px;}
+  .st-guide section{margin-bottom:11px;}.st-guide :is(p,ol,ul,table){margin-bottom:7px;}.st-guide dd{margin-bottom:8px;}.st-guide :is(th,td){padding:4px 8px;}
   .st-guide li{margin-bottom:3px;}
   .st-guide li,.st-guide tr,.st-guide dd,.st-guide .st-tip{break-inside:avoid;}
   .st-guide dt{break-after:avoid;}
 }
-@page{margin:16mm;}
+@page{margin:14mm 16mm;}
 @media print{#guide-who{break-inside:avoid;}html:has(.st-record),body:has(.st-record){height:250mm!important;min-height:0!important;overflow:hidden!important;}}
+
+/* Marking points, correcting a number, time on a task. */
+.st-points{background:var(--st-mint2);border:1px solid var(--st-border);border-radius:12px;padding:12px 14px;margin:0 0 14px;}
+.st-points ul{margin:6px 0 0;padding-left:1.2em;}.st-points li{margin:0 0 4px;}
+.st-sub__biz{font-weight:650;color:var(--st-deep);}
+.st-need{display:block;color:#8a3412;font-weight:600;}.st-need[hidden]{display:none;}
+.st-number{flex:1 1 100%;}
+.st-number>summary{display:flex;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:0 20px;border:1.5px solid var(--st-leaf);border-radius:8px;background:#fff;color:var(--st-deep);font-weight:600;cursor:pointer;list-style:none;}
+.st-number>summary::-webkit-details-marker{display:none;}
+.st-number form{display:grid;gap:10px;margin-top:12px;}
+.st-number input[type=tel]{width:100%;min-height:46px;box-sizing:border-box;font-size:16px;}
+@media (min-width:761px){.st-number{flex:0 1 auto;}}
+.st-time{border-left:4px solid var(--st-leaf);background:var(--st-mint2);padding:8px 14px;border-radius:0 10px 10px 0;}

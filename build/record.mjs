@@ -53,7 +53,7 @@ const want=s=>!only||only.split(',').some(o=>s.includes(o));
 const staff=await auth('staff','SafeTrade2026!');
 const admin=want('staff-02')||want('staff-03')?await auth('admin','password'):null;
 
-await record('staff-01-enrol-learners',1,'Enrol learners','Add a learner and send them their login.',staff,true,async(page,cap)=>{
+await record('staff-01-enrol-learners',1,'Enrol learners','Add a learner, send them their login and correct a number.',staff,true,async(page,cap)=>{
   await page.goto(B+'/staff-area/',{waitUntil:'load'}); await sleep(500);
   await cap('Log in with your staff account and open Staff area from the menu.',3200);
   await click(page,page.locator('.st-tabs '+open('st-enrol'))); await sleep(700);
@@ -74,6 +74,11 @@ await record('staff-01-enrol-learners',1,'Enrol learners','Add a learner and sen
   await click(page,page.locator('.st-learner-card:visible summary').first()); await sleep(700);
   await point(page,page.locator('.st-learner-card[open] button:has-text("New password")').first());
   await cap('Then tap New password and send it to them in the same way.',4000);
+  await cap('Is the number wrong? Tap Edit number, type the right one and save.');
+  const num=page.locator('.st-learner-card[open] .st-number').first(); await click(page,num.locator('summary')); await sleep(600);
+  await num.locator('input[name=phone]').fill(''); await type(page,num.locator('input[name=phone]'),'081 000 0124',90); await sleep(500);
+  await send(page,num.locator('button'));
+  await cap('The learner logs in with the new number. The password and all progress stay the same.',4400);
 });
 
 async function openBuilder(page){ await page.goto(B+'/wp-admin/admin.php?page=create-course&course_id=18',{waitUntil:'load'}); await page.getByRole('button',{name:/Curriculum/}).first().waitFor(); await sleep(1500); }
@@ -124,21 +129,24 @@ await record('staff-03-set-up-a-quiz',3,'Set up a quiz','Add a quiz to a module,
   await sleep(1500);
 });
 
-await record('staff-04-review-assignments',4,'Review assignments','Look at the photos, give a mark and leave feedback.',staff,true,async(page,cap)=>{
+await record('staff-04-review-assignments',4,'Review assignments','Look at the photos, use the marking points and leave feedback.',staff,true,async(page,cap)=>{
   await page.goto(B+'/staff-area/',{waitUntil:'load'}); await sleep(500);
   await cap('The overview starts with what needs your attention.',2600);
   await point(page,page.locator('.st-attention-item').first());
   await cap('Tap a learner who sent work.',1300);
   await click(page,page.locator('.st-attention-item:has-text("Aina")')); await sleep(1100);
   const card=page.locator('#st-assignments .st-sub:has-text("Aina"):has(form)').first();
-  await cap('You see the task, the date, the photos and the learner\u2019s note.',3000);
+  await cap('You see the business, the task, the photos and the learner\u2019s note.',3000);
   await click(page,card.locator('.st-thumbs a, .st-thumbs button').first()); await sleep(1200);
   await cap('Tap a photo to see it full screen. Next shows the other photos.',2400);
   await click(page,page.locator('.st-view button:has-text("Next")')); await sleep(1700);
   await click(page,page.locator('.st-view button:has-text("Close")')); await sleep(700);
+  await point(page,card.locator('.st-points'));
+  await cap('The marking points for this task are above the mark. Add them up.',4200);
   await cap('Give the mark, and write what was good and what to do better.');
   await type(page,card.locator('input[name=marks]'),'8',120);
   await type(page,card.locator('textarea[name=feedback]'),'Clear and complete. Well done on the soap by the sink.',38); await sleep(500);
+  await cap('Below 6 marks feedback is needed, because the learner must send the work again.',4200);
   await cap('Tap Save mark.');
   await send(page,card.locator('button:has-text("Save mark")'));
   await cap('Saved. The learner sees the mark and feedback in My learning.',3200);
@@ -157,11 +165,11 @@ await record('staff-05-export-progress-report',5,'Follow progress','See who need
   await cap('You can remind them on WhatsApp, with the message ready to send.',3600);
   await cap('When someone has passed everything, open their name and tap Confirm completion.');
   await click(page,page.locator('#st-learners .st-chip:has-text("Completed")')); await sleep(900);
-  await click(page,page.locator('.st-learner-card:visible:has-text("Martha") summary')); await sleep(900);
+  await click(page,page.locator('.st-learner-card:visible:has-text("Martha") summary').first()); await sleep(900);
   await sleep(600);
   await send(page,page.locator('.st-learner-card[open] button:has-text("Confirm completion")'));
   await cap('The learner can now open, print and share a completion record.',3800);
-  await cap('Under Reports, download the progress report. It opens in Excel or Google Sheets.');
+  await cap('Under Reports, download the progress report for Excel or Google Sheets. It also shows who has work to improve.');
   await click(page,page.locator('.st-tabs '+open('st-exports'))); await sleep(800);
   await point(page,page.getByRole('button',{name:/Download progress report/}));
   await sleep(3800);

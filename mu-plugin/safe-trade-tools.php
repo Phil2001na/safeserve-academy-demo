@@ -482,6 +482,26 @@ function st_status_badge( $sub ) {
 	return '<span class="st-badge st-badge--' . esc_attr( $a['key'] ) . '">' . esc_html( st_status_label( $sub ) ) . '</span>';
 }
 
+/** The marking points of a task, read from the list under "How it is marked" on its own page, so there is one place to edit them. */
+function st_marking_points( $lesson_id ) {
+	$html = (string) get_post_field( 'post_content', $lesson_id );
+	if ( ! preg_match( '~How it is marked\s*</h\d>\s*<ul[^>]*>(.*?)</ul>~is', $html, $m ) ) {
+		return array();
+	}
+	preg_match_all( '~<li[^>]*>(.*?)</li>~is', $m[1], $li );
+	return array_values( array_filter( array_map( function ( $t ) { return trim( html_entity_decode( wp_strip_all_tags( $t ), ENT_QUOTES, 'UTF-8' ) ); }, $li[1] ) ) );
+}
+
+/** "2 marks" for the short note of a task, or ''. */
+function st_note_marks( $lesson_id ) {
+	foreach ( st_marking_points( $lesson_id ) as $point ) {
+		if ( preg_match( '/^Short note.*?(\d+ marks?)$/i', $point, $m ) ) {
+			return $m[1];
+		}
+	}
+	return '';
+}
+
 /** Every file attached to a submission (several photos or one document). */
 function st_sub_files( $sub_id ) {
 	$files = array_filter( array_map( 'absint', (array) get_post_meta( $sub_id, '_st_files', true ) ) );
@@ -638,8 +658,8 @@ add_shortcode(
 			<p class="st-pick" hidden><label class="st-btn st-btn--light" for="st-file">Take or choose photos</label></p>
 			<p class="st-small st-upload-status" role="status" aria-live="polite"></p>
 			<ul class="st-previews" aria-label="Files ready to upload"></ul>
-			<p><label for="st-note"><strong>Short note</strong> (optional)</label><br>
-			<textarea id="st-note" name="st_note" rows="3" maxlength="1500" placeholder="What did you change, and why?"></textarea></p>
+			<p><label for="st-note"><strong>Short note</strong><?php echo st_note_marks( $lesson_id ) ? ' (' . esc_html( st_note_marks( $lesson_id ) ) . ')' : ''; ?></label><br>
+			<textarea id="st-note" name="st_note" rows="3" maxlength="1500" placeholder="See the last step above. A few sentences are enough."></textarea></p>
 			<p class="st-send" role="status" aria-live="polite" hidden></p>
 			<p><button type="submit" class="st-btn">Upload assignment</button></p>
 			<p class="st-small">Photos are made smaller on your phone before they upload, so you do not need to make a PDF. Please do not include customers&#8217; or staff faces.</p>
@@ -849,8 +869,15 @@ add_action(
 		}
 		$total = (int) get_post_meta( (int) get_post_meta( $sid, '_st_lesson', true ), '_st_total_marks', true );
 		$marks = max( 0, min( $total ? $total : 10, absint( $_POST['marks'] ?? 0 ) ) );
+		$pass_at  = (int) get_post_meta( (int) get_post_meta( $sid, '_st_lesson', true ), '_st_pass_marks', true );
+		$feedback = trim( sanitize_textarea_field( wp_unslash( $_POST['feedback'] ?? '' ) ) );
+		if ( '' === $feedback && $marks < $pass_at ) {
+			st_staff_say( array( 'bad' => true, 'title' => 'Mark not saved yet', 'text' => 'Below ' . $pass_at . ' the learner must send the work again. Write feedback that says what to do better.' ) );
+			wp_safe_redirect( st_staff_url( 'st-sub-' . $sid ) );
+			exit;
+		}
 		update_post_meta( $sid, '_st_marks', $marks );
-		update_post_meta( $sid, '_st_feedback', sanitize_textarea_field( wp_unslash( $_POST['feedback'] ?? '' ) ) );
+		update_post_meta( $sid, '_st_feedback', $feedback );
 		update_post_meta( $sid, '_st_status', 'graded' );
 		update_post_meta( $sid, '_st_graded_by', get_current_user_id() );
 		update_post_meta( $sid, '_st_graded_at', time() );
@@ -960,6 +987,7 @@ function st_report() {
 			'sub'       => 0,
 			'graded'    => 0,
 			'waiting'   => 0,
+			'back'      => array(),
 		);
 		$r['assess'] = array();
 		foreach ( $prog['items'] as $id => $it ) {
@@ -1000,6 +1028,11 @@ function st_report() {
 			$status = get_post_meta( $s->ID, '_st_status', true );
 			if ( 'graded' === $status ) {
 				++$r['graded'];
+				$lid = (int) get_post_meta( $s->ID, '_st_lesson', true );
+				// Sent back at least once, and still not passed. Also when a new version is waiting for a mark.
+				if ( 'resubmit' === st_assessment( $s )['key'] && 'done' !== ( $prog['items'][ $lid ]['state'] ?? '' ) ) {
+					$r['back'][ $lid ] = 1;
+				}
 			} elseif ( 'replaced' !== $status ) {
 				++$r['waiting'];
 				$r['to_mark'] = $s->ID;
@@ -1065,7 +1098,7 @@ function st_csv_columns( $modules ) {
 	foreach ( $modules as $m ) {
 		$cols[] = 'Module ' . $m['n'] . ' quiz best score (%)';
 	}
-	return array_merge( $cols, array( 'Quizzes attempted', 'Quizzes passed', 'Assignments submitted', 'Assignments marked', 'Assignments passed', 'Assignments awaiting review', 'Last activity (' . st_tz_label() . ')', 'Completion confirmed (' . st_tz_label() . ')', 'Record number' ) );
+	return array_merge( $cols, array( 'Quizzes attempted', 'Quizzes passed', 'Assignments submitted', 'Assignments marked', 'Assignments passed', 'Assignments awaiting review', 'Assignments sent back, not yet passed', 'Last activity (' . st_tz_label() . ')', 'Completion confirmed (' . st_tz_label() . ')', 'Record number' ) );
 }
 
 function st_csv_row( $r, $modules ) {
@@ -1079,7 +1112,7 @@ function st_csv_row( $r, $modules ) {
 		$row[] = null === $r['quiz'][ $m['n'] ] ? '' : $r['quiz'][ $m['n'] ];
 		$att  += null === $r['quiz'][ $m['n'] ] ? 0 : 1;
 	}
-	return array_merge( $row, array( $att, $r['passed']['quizzes'], $r['sub'], $r['graded'], $r['passed']['assignments'], $r['waiting'], st_date( $r['last'] ), st_date( $r['record']['at'] ?? 0 ), $r['record']['no'] ?? '' ) );
+	return array_merge( $row, array( $att, $r['passed']['quizzes'], $r['sub'], $r['graded'], $r['passed']['assignments'], $r['waiting'], count( $r['back'] ), st_date( $r['last'] ), st_date( $r['record']['at'] ?? 0 ), $r['record']['no'] ?? '' ) );
 }
 
 function st_csv_safe( $v ) {
@@ -1401,7 +1434,8 @@ function st_learner_actions( $r, $post_url ) {
 	}
 	$out .= st_record_action( $r, $post_url );
 	if ( current_user_can( 'st_enrol_learners' ) ) {
-		$out .= '<form method="post" action="' . esc_url( $post_url ) . '" data-ask="' . esc_attr( 'Give ' . $u->first_name . ' a new password? The old one stops working.' ) . '"><input type="hidden" name="action" value="st_new_password"><input type="hidden" name="learner" value="' . (int) $u->ID . '">' . wp_nonce_field( 'st_new_password_' . $u->ID, 'st_nonce', false, false ) . '<button type="submit" class="st-btn st-btn--light">New password</button></form>';
+		$out .= '<form method="post" action="' . esc_url( $post_url ) . '" data-ask="' . esc_attr( 'Give ' . $u->first_name . ' a new password? The old one stops working.' ) . '"><input type="hidden" name="action" value="st_new_password"><input type="hidden" name="learner" value="' . (int) $u->ID . '">' . wp_nonce_field( 'st_new_password_' . $u->ID, 'st_nonce', false, false ) . '<button type="submit" class="st-btn st-btn--light">New password</button></form>'
+			. '<details class="st-number"><summary>' . ( $r['phone'] ? 'Edit number' : 'Add a number' ) . '</summary><form method="post" action="' . esc_url( $post_url ) . '"><input type="hidden" name="action" value="st_number"><input type="hidden" name="learner" value="' . (int) $u->ID . '">' . wp_nonce_field( 'st_number_' . $u->ID, 'st_nonce', false, false ) . '<label>Cellphone number <input type="tel" name="phone" autocomplete="off" placeholder="081 123 4567" value="' . esc_attr( st_phone_show( $r['phone'] ) ) . '" required></label><button type="submit" class="st-btn">Save number</button></form></details>';
 	}
 	return $out ? '<div class="st-learner-card__do">' . $out . '</div>' : '';
 }
@@ -1416,12 +1450,15 @@ function st_submission_card( $sub, $post_url ) {
 	$author = get_userdata( $sub->post_author );
 	$note   = get_post_meta( $sub->ID, '_st_note', true );
 	$cls    = 'st-sub is-' . ( $done ? 'graded' : 'waiting' ) . ' is-' . st_assessment( $sub )['key'];
-	$head   = '<strong>' . esc_html( $author ? $author->display_name : 'Learner' ) . '</strong> ' . st_status_badge( $sub ) . '<br><span class="st-small">' . esc_html( get_the_title( $lid ) ) . '<br>Sent ' . esc_html( get_the_date( 'j M Y, H:i', $sub ) ) . '</span>';
+	$biz    = (string) get_user_meta( (int) $sub->post_author, '_st_business', true );
+	$points = st_marking_points( $lid );
+	$head   = '<strong>' . esc_html( $author ? $author->display_name : 'Learner' ) . '</strong> ' . st_status_badge( $sub ) . '<br><span class="st-small">' . ( $biz ? '<span class="st-sub__biz">' . esc_html( $biz ) . '</span><br>' : '' ) . esc_html( get_the_title( $lid ) ) . '<br>Sent ' . esc_html( get_the_date( 'j M Y, H:i', $sub ) ) . '</span>';
 	$body   = st_sub_files_html( $sub->ID ) . ( $note ? '<p class="st-note">&#8220;' . esc_html( $note ) . '&#8221;</p>' : '' );
 	if ( current_user_can( 'st_grade_assignments' ) ) {
 		$body .= '<form method="post" action="' . esc_url( $post_url ) . '" class="st-grade"><input type="hidden" name="action" value="st_grade"><input type="hidden" name="sub" value="' . (int) $sub->ID . '">' . wp_nonce_field( 'st_grade_' . $sub->ID, 'st_nonce', false, false )
-			. '<label>Marks out of ' . $total . ( $pass ? ' <span class="st-small">(' . $pass . ' or more passes)</span>' : '' ) . ' <input type="number" inputmode="numeric" name="marks" min="0" max="' . $total . '" value="' . esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ) . '" required></label>'
-			. '<label>Feedback for the learner <textarea name="feedback" rows="3">' . esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ) . '</textarea></label>'
+			. ( $points ? '<div class="st-points"><strong>Marking points</strong><ul><li>' . implode( '</li><li>', array_map( 'esc_html', $points ) ) . '</li></ul></div>' : '' )
+			. '<label>Marks out of ' . $total . ( $pass ? ' <span class="st-small">(' . $pass . ' or more passes)</span>' : '' ) . ' <input type="number" inputmode="numeric" name="marks" data-pass="' . $pass . '" min="0" max="' . $total . '" value="' . esc_attr( get_post_meta( $sub->ID, '_st_marks', true ) ) . '" required></label>'
+			. '<label>Feedback for the learner <span class="st-small st-need" hidden>Needed below ' . $pass . ' marks: say what to do better.</span> <textarea name="feedback" rows="3">' . esc_textarea( get_post_meta( $sub->ID, '_st_feedback', true ) ) . '</textarea></label>'
 			. '<button type="submit" class="st-btn">' . ( $done ? 'Update mark' : 'Save mark' ) . '</button></form>';
 	}
 	if ( $done ) {
@@ -1772,6 +1809,11 @@ function st_render_staff_area() {
         staff.addEventListener('submit', e => {
             const ask = e.target.dataset.ask;
             if (ask && !confirm(ask)) e.preventDefault();
+        });
+        // Below the pass mark the learner has to know what to do better, so feedback is needed.
+        staff.querySelectorAll('.st-grade').forEach(f => {
+            const need = () => { const m = f.marks, low = m.value !== '' && +m.value < +m.dataset.pass; f.feedback.required = low; f.querySelector('.st-need').hidden = !low; };
+            f.addEventListener('input', need); need();
         });
         const said = staff.querySelector('.st-said');
         showSection();
